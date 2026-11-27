@@ -1,0 +1,51 @@
+export interface Theme {
+  colors: {
+    background: string
+    surface: string
+    text: string
+    textSecondary: string
+    border: string
+    accent: string
+  }
+  font: {
+    family: string
+    mono: string
+  }
+  radius: string
+  space: (multiplier: number) => string
+}
+
+const base = {
+  font: {
+    family:
+      "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    mono: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+  },
+  radius: '10px',
+  space: (multiplier: number) => `${multiplier * 4}px`
+}
+
+// Text colors meet WCAG AA contrast (4.5:1) against their backgrounds.
+export const lightTheme: Theme = {
+  ...base,
+  colors: {
+    background: '#ffffff',
+    surface: '#f5f5f7',
+    text: '#1d1d1f',
+    textSecondary: '#5f5f66',
+    border: '#d2d2d7',
+    accent: '#0060df'
+  }
+}
+
+export const darkTheme: Theme = {
+  ...base,
+  colors: {
+    background: '#1c1c1e',
+    surface: '#2c2c2e',
+    text: '#f5f5f7',
+    textSecondary: '#aeaeb2',
+    border: '#3a3a3c',
+    accent: '#4c9dff'
+  }
+}
