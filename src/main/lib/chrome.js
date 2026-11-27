@@ -133,53 +133,107 @@ async function connectToChrome(host = "http://127.0.0.1:9222") {
   return CDPConnection.connect(webSocketDebuggerUrl);
 }
 
-const BRAVE_USER_DATA_DIR = path.join(
-  os.homedir(),
-  "Library/Application Support/BraveSoftware/Brave-Browser",
-);
+/**
+ * The Chromium browsers `connectToRunningBrowser` can attach to, with their
+ * user data directories on macOS.
+ */
+const BROWSERS = {
+  chrome: {
+    name: "Chrome",
+    inspectUrl: "chrome://inspect/#remote-debugging",
+    userDataDir: path.join(
+      os.homedir(),
+      "Library/Application Support/Google/Chrome",
+    ),
+  },
+  brave: {
+    name: "Brave",
+    inspectUrl: "brave://inspect/#remote-debugging",
+    userDataDir: path.join(
+      os.homedir(),
+      "Library/Application Support/BraveSoftware/Brave-Browser",
+    ),
+  },
+};
 
 /**
- * Connects to the Brave window you already have open, with your own profile.
+ * Connects to the browser window you already have open, with your own
+ * profile.
  *
- * Brave doesn't accept `--remote-debugging-port` for the default profile, so
- * turn on remote debugging inside the running browser instead: open
- * `brave://inspect/#remote-debugging` and allow it. Brave then writes the
- * DevTools address to `DevToolsActivePort` in its user data directory and
- * asks you to approve each new connection.
+ * Chrome and Brave don't accept `--remote-debugging-port` for the default
+ * profile, so turn on remote debugging inside the running browser instead:
+ * open `chrome://inspect/#remote-debugging` (or `brave://…` in Brave) and
+ * allow it. The browser then writes the DevTools address to
+ * `DevToolsActivePort` in its user data directory and asks you to approve
+ * each new connection.
  *
- * @param {string} [userDataDir] Brave's user data directory.
+ * @param {keyof typeof BROWSERS} [browser="chrome"] Which browser to attach to.
+ * @param {string} [userDataDir] The browser's user data directory. Defaults
+ *   to the one of your installed browser.
  * @returns {Promise<CDPConnection>}
  */
-async function connectToRunningBrave(userDataDir = BRAVE_USER_DATA_DIR) {
+async function connectToRunningBrowser(browser = "chrome", userDataDir) {
+  const preset = BROWSERS[browser];
+  if (!preset) {
+    throw new Error(
+      `Unknown browser "${browser}". Use one of: ${Object.keys(BROWSERS).join(", ")}.`,
+    );
+  }
+  const { name, inspectUrl } = preset;
+
   let activePort;
   try {
     activePort = await fs.readFile(
-      path.join(userDataDir, "DevToolsActivePort"),
+      path.join(userDataDir ?? preset.userDataDir, "DevToolsActivePort"),
       "utf8",
     );
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
     throw new Error(
-      "Brave isn't open or doesn't allow remote debugging. Open Brave, go to brave://inspect/#remote-debugging, and allow remote debugging.",
+      `${name} isn't open or doesn't allow remote debugging. Open ${name}, go to ${inspectUrl}, and allow remote debugging.`,
     );
   }
 
   // The file holds the port on the first line and the browser path on the
-  // second. Brave leaves it behind on exit, so a refused connection means
-  // the browser is closed.
+  // second. The browser leaves it behind on exit, so a refused connection
+  // means the browser is closed.
   const [port, browserPath] = activePort.trim().split("\n");
   try {
     return await CDPConnection.connect(`ws://127.0.0.1:${port}${browserPath}`);
   } catch (error) {
     throw new Error(
-      `Couldn't connect to Brave on port ${port}. Make sure Brave is open and you approved the connection.`,
+      `Couldn't connect to ${name} on port ${port}. Make sure ${name} is open and you approved the connection.`,
       { cause: error },
     );
   }
 }
 
+/**
+ * Connects to the Chrome window you already have open. See
+ * `connectToRunningBrowser`.
+ *
+ * @param {string} [userDataDir] Chrome's user data directory.
+ * @returns {Promise<CDPConnection>}
+ */
+function connectToRunningChrome(userDataDir) {
+  return connectToRunningBrowser("chrome", userDataDir);
+}
+
+/**
+ * Connects to the Brave window you already have open. See
+ * `connectToRunningBrowser`.
+ *
+ * @param {string} [userDataDir] Brave's user data directory.
+ * @returns {Promise<CDPConnection>}
+ */
+function connectToRunningBrave(userDataDir) {
+  return connectToRunningBrowser("brave", userDataDir);
+}
+
 export {
   CDPConnection,
   connectToChrome,
+  connectToRunningBrowser,
+  connectToRunningChrome,
   connectToRunningBrave,
 };

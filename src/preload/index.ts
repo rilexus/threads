@@ -3,7 +3,7 @@ import {
   eventChannels,
   invokeChannels,
   type EventChannel,
-  type EventChannels,
+  type EventPayload,
   type InvokeArgs,
   type InvokeChannel,
   type InvokeResult
@@ -29,10 +29,10 @@ const api = {
   },
 
   /** Listens for an event from main. Returns a function that stops listening. */
-  on<C extends EventChannel>(channel: C, listener: (payload: EventChannels[C]) => void): () => void {
+  on<C extends EventChannel>(channel: C, listener: (payload: EventPayload<C>) => void): () => void {
     if (!allowedEvents.has(channel)) throw new Error(`Unknown IPC channel: ${channel}`)
     // Drop the event object so the renderer never gets access to `ipcRenderer`.
-    const wrapped = (_event: IpcRendererEvent, payload: EventChannels[C]) => listener(payload)
+    const wrapped = (_event: IpcRendererEvent, payload: EventPayload<C>) => listener(payload)
     ipcRenderer.on(channel, wrapped)
     return () => {
       ipcRenderer.removeListener(channel, wrapped)

@@ -1,4 +1,4 @@
-import { connectToRunningBrave } from "./chrome.js";
+import { connectToRunningBrowser } from "./chrome.js";
 import Page from "./page.js";
 
 /**
@@ -12,38 +12,45 @@ const LIFECYCLE_EVENTS = {
 };
 
 class Browser {
+  #browser;
   #userDataDir;
 
   /**
-   * Stores the connection options. Call `connect()` to attach to the Brave
+   * Stores the connection options. Call `connect()` to attach to the browser
    * you have open.
    *
    * @param {object} [options]
-   * @param {string} [options.userDataDir] Brave's user data directory.
-   *   Defaults to the one of your installed Brave.
+   * @param {"chrome" | "brave"} [options.browser="chrome"] Which browser to
+   *   attach to.
+   * @param {string} [options.userDataDir] The browser's user data directory.
+   *   Defaults to the one of your installed browser.
    */
-  constructor({ userDataDir } = {}) {
+  constructor({ browser = "chrome", userDataDir } = {}) {
+    this.#browser = browser;
     this.#userDataDir = userDataDir;
     /** @type {import("./chrome.js").CDPConnection | undefined} */
     this.connection = undefined;
   }
 
   /**
-   * Attaches to the Brave you have open over CDP, so tabs open in your
+   * Attaches to the browser you have open over CDP, so tabs open in your
    * current window with your logins. Allow remote debugging at
-   * `brave://inspect/#remote-debugging` first.
+   * `chrome://inspect/#remote-debugging` (or `brave://…` in Brave) first.
    *
    * @returns {Promise<this>}
    */
   async connect() {
     if (this.connection) throw new Error("The browser is already connected.");
 
-    this.connection = await connectToRunningBrave(this.#userDataDir);
+    this.connection = await connectToRunningBrowser(
+      this.#browser,
+      this.#userDataDir,
+    );
     return this;
   }
 
   /**
-   * Disconnects from the browser. Brave and its tabs stay open; close the
+   * Disconnects from the browser. The browser and its tabs stay open; close the
    * tabs you opened with `page.close()`.
    */
   async close() {

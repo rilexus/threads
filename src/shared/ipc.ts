@@ -1,10 +1,30 @@
 /**
  * The IPC contract between the main and renderer processes.
  *
- * To add a channel, declare it here, add it to the matching channel list, and
- * then handle it in `src/main/ipc.ts` (requests) or send it from main (events).
- * TypeScript checks both sides against these declarations.
+ * To add a channel, add its name to `InvokeChannel` (requests) or
+ * `EventChannel` (events) and declare its types in the matching contract
+ * below. Then handle it in `src/main/ipc.ts` or send it from main. Always
+ * refer to channels through these constants, never by their string.
  */
+
+import type { SearchFilter, SearchResult } from './search'
+
+/** Requests the renderer sends to main. */
+export const InvokeChannel = {
+  AppGetInfo: 'app:get-info',
+  WindowSetTitle: 'window:set-title',
+  BrowserOpenThreads: 'browser:open-threads',
+  BrowserSearchThreads: 'browser:search-threads',
+  BrowserStopSearch: 'browser:stop-search'
+} as const
+
+/** Events main pushes to the renderer. */
+export const EventChannel = {
+  WindowFocusChanged: 'window:focus-changed'
+} as const
+
+export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
+export type EventChannel = (typeof EventChannel)[keyof typeof EventChannel]
 
 export interface AppInfo {
   name: string
@@ -12,29 +32,28 @@ export interface AppInfo {
   platform: NodeJS.Platform
 }
 
-/** Requests the renderer sends to main. Each one resolves with `result`. */
-export interface InvokeChannels {
-  'app:get-info': { args: []; result: AppInfo }
-  'window:set-title': { args: [title: string]; result: void }
-  'browser:open-threads': { args: []; result: void }
+/** Arguments and result of each request. */
+export interface InvokeContract {
+  [InvokeChannel.AppGetInfo]: { args: []; result: AppInfo }
+  [InvokeChannel.WindowSetTitle]: { args: [title: string]; result: void }
+  [InvokeChannel.BrowserOpenThreads]: { args: []; result: void }
+  [InvokeChannel.BrowserSearchThreads]: {
+    args: [searchId: string, query: string, filter: SearchFilter]
+    result: SearchResult[]
+  }
+  [InvokeChannel.BrowserStopSearch]: { args: [searchId: string]; result: void }
 }
 
-/** Events main pushes to the renderer, keyed by channel, with their payload. */
-export interface EventChannels {
-  'window:focus-changed': { focused: boolean }
+/** Payload of each event. */
+export interface EventContract {
+  [EventChannel.WindowFocusChanged]: { focused: boolean }
 }
 
-export type InvokeChannel = keyof InvokeChannels
-export type EventChannel = keyof EventChannels
-
-export type InvokeArgs<C extends InvokeChannel> = InvokeChannels[C]['args']
-export type InvokeResult<C extends InvokeChannel> = InvokeChannels[C]['result']
+export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']
+export type InvokeResult<C extends InvokeChannel> = InvokeContract[C]['result']
+export type EventPayload<C extends EventChannel> = EventContract[C]
 
 // The preload script checks channels against these lists at runtime, so the
 // renderer can't reach channels outside the contract.
-export const invokeChannels = [
-  'app:get-info',
-  'window:set-title',
-  'browser:open-threads'
-] as const satisfies readonly InvokeChannel[]
-export const eventChannels = ['window:focus-changed'] as const satisfies readonly EventChannel[]
+export const invokeChannels: readonly InvokeChannel[] = Object.values(InvokeChannel)
+export const eventChannels: readonly EventChannel[] = Object.values(EventChannel)

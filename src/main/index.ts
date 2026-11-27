@@ -1,13 +1,15 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
-import { disconnectBrave } from './brave'
+import { disconnectChrome } from './chrome'
+import { EventChannel } from '../shared/ipc'
 import { registerIpcHandlers, send } from './ipc'
 
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1000,
     height: 700,
-    minWidth: 480,
+    // Fits both side columns and leaves room for the content between them.
+    minWidth: 760,
     minHeight: 360,
     show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#ffffff',
@@ -22,12 +24,15 @@ function createWindow(): void {
   window.once('ready-to-show', () => window.show())
 
   // Tell the renderer when the window gains or loses focus.
-  window.on('focus', () => send(window, 'window:focus-changed', { focused: true }))
-  window.on('blur', () => send(window, 'window:focus-changed', { focused: false }))
+  window.on('focus', () => send(window, EventChannel.WindowFocusChanged, { focused: true }))
+  window.on('blur', () => send(window, EventChannel.WindowFocusChanged, { focused: false }))
 
-  // Open external links in the default browser instead of a new Electron window.
+  // Open external links in the default browser instead of a new Electron
+  // window. Only web addresses, because links can come from scraped pages.
   window.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url)
+    if (URL.canParse(url) && ['https:', 'http:'].includes(new URL(url).protocol)) {
+      void shell.openExternal(url)
+    }
     return { action: 'deny' }
   })
 
@@ -47,9 +52,9 @@ app.whenReady().then(() => {
   })
 })
 
-// Close the CDP connection on quit. Brave and the tabs it opened stay open.
+// Close the CDP connection on quit. Chrome and the tabs it opened stay open.
 app.on('before-quit', () => {
-  void disconnectBrave()
+  void disconnectChrome()
 })
 
 app.on('window-all-closed', () => {

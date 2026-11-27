@@ -6,6 +6,8 @@ export interface Theme {
     textSecondary: string
     border: string
     accent: string
+    /** Text on an `accent` background. */
+    onAccent: string
   }
   font: {
     family: string
@@ -34,7 +36,8 @@ export const lightTheme: Theme = {
     text: '#1d1d1f',
     textSecondary: '#5f5f66',
     border: '#d2d2d7',
-    accent: '#0060df'
+    accent: '#0060df',
+    onAccent: '#ffffff'
   }
 }
 
@@ -46,6 +49,7 @@ export const darkTheme: Theme = {
     text: '#f5f5f7',
     textSecondary: '#aeaeb2',
     border: '#3a3a3c',
-    accent: '#4c9dff'
+    accent: '#4c9dff',
+    onAccent: '#0b0b0d'
   }
 }
