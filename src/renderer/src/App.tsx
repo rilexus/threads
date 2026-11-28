@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
-import { EventChannel, InvokeChannel, type AppInfo } from "../../shared/ipc";
+import { EventChannel, InvokeChannel } from "../../shared/ipc";
 import { Button } from "./components/Button";
 import { FilterBar } from "./components/FilterBar";
 import { SearchDialog } from "./components/SearchDialog";
 import { SearchResults } from "./components/SearchResults";
-import { Sidebar, SidebarItem } from "./components/Sidebar";
+import { Sidebar, SidebarItem, SidebarSettingsButton } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import type { ThreadFilters } from "../../shared/threads";
 import { fromRecord, insertAt, mergePosts, type Thread } from "./thread";
-import { LanguagePicker } from "./components/LanguagePicker";
+import { SettingsPage } from "./pages/SettingsPage";
 import { UndoBar } from "./components/UndoBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { isWithinTimeRange, type SearchResult } from "../../shared/search";
 import { useI18n } from "./i18n";
 import { useStoredBoolean } from "./hooks/useStoredBoolean";
+import { useSidebarMenuToggle } from "./hooks/useSidebarMenuToggle";
 
 const Layout = styled.div`
   display: flex;
@@ -37,30 +38,6 @@ const Main = styled.main`
   flex-direction: column;
   gap: ${({ theme }) => theme.space(3)};
   padding: ${({ theme }) => theme.space(4)};
-`;
-
-const Subtitle = styled.p`
-  margin: 0;
-  max-width: 40ch;
-  color: ${({ theme }) => theme.colors.textSecondary};
-`;
-
-const Versions = styled.ul`
-  display: flex;
-  gap: ${({ theme }) => theme.space(2)};
-  margin: ${({ theme }) => theme.space(4)} 0 0;
-  padding: 0;
-  list-style: none;
-`;
-
-const Version = styled.li`
-  padding: ${({ theme }) => `${theme.space(1)} ${theme.space(3)}`};
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius};
-  background: ${({ theme }) => theme.colors.surface};
-  color: ${({ theme }) => theme.colors.textSecondary};
-  font-family: ${({ theme }) => theme.font.mono};
-  font-size: 13px;
 `;
 
 // Reports the result of the top bar's action, right below the bar. It stays
@@ -99,8 +76,6 @@ function ipcErrorMessage(error: unknown): string {
 
 export function App() {
   const { t } = useI18n();
-  const { electron, chrome, node } = window.api.versions;
-  const [info, setInfo] = useState<AppInfo | null>(null);
   const [focused, setFocused] = useState(() => document.hasFocus());
   const [browserState, setBrowserState] = useState<BrowserState>({
     status: "idle",
@@ -110,6 +85,10 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useStoredBoolean("sidebarCollapsed", false);
   const [filterBarCollapsed, setFilterBarCollapsed] = useStoredBoolean("filterBarCollapsed", false);
+  // Whether the settings page shows instead of the selected thread's posts.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // While settings show, the menu toggles the settings sidebar instead.
+  useSidebarMenuToggle(sidebarCollapsed, setSidebarCollapsed, !settingsOpen);
   // The thread the person asked to delete, until they confirm or cancel.
   const [threadToDelete, setThreadToDelete] = useState<Thread | null>(null);
   // Threads deleted this session, so a crawl that ends because its thread was
@@ -133,10 +112,25 @@ export function App() {
       );
   }, []);
 
-  // Request: ask main for app details once.
+  // Event: the person chose Settings in the app menu.
+  useEffect(() => window.api.on(EventChannel.MenuOpenSettings, () => setSettingsOpen(true)), []);
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
+  // The sidebar is hidden while settings show. When it comes back, return
+  // focus to its Settings button, so keyboard users keep their place.
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsWasOpen = useRef(false);
   useEffect(() => {
-    window.api.invoke(InvokeChannel.AppGetInfo).then(setInfo);
-  }, []);
+    if (settingsWasOpen.current && !settingsOpen) settingsButtonRef.current?.focus();
+    settingsWasOpen.current = settingsOpen;
+  }, [settingsOpen]);
+
+  /** Shows a thread's posts, leaving the settings page if it shows. */
+  function selectThread(id: string) {
+    setSelectedId(id);
+    setSettingsOpen(false);
+  }
 
   // Event: main reports window focus changes. The cleanup stops listening.
   useEffect(
@@ -215,7 +209,7 @@ export function App() {
    */
   function playThread(thread: Thread) {
     const query = thread.filters.query.trim() || thread.name;
-    setSelectedId(thread.id);
+    selectThread(thread.id);
     void runInBrowser(thread.id, async () => {
       const { found, saved } = await window.api.invoke(
         InvokeChannel.BrowserSearchThreads,
@@ -262,7 +256,7 @@ export function App() {
           ? current
           : [...current, fromRecord(record)],
       );
-      setSelectedId(record.id);
+      selectThread(record.id);
     } catch (error) {
       setBrowserState({
         status: "failed",
@@ -320,7 +314,7 @@ export function App() {
         ),
       );
       // Show the restored post's thread, so the person sees it come back.
-      setSelectedId(last.threadId);
+      selectThread(last.threadId);
     } catch {
       setBrowserState({ status: "failed", message: t.status.restorePostFailed });
     }
@@ -366,74 +360,84 @@ export function App() {
 
   return (
     <Layout>
-      <Sidebar
-        title={t.sidebar.title}
-        dimmed={!focused}
-        onAdd={() => setSearchDialogOpen(true)}
-        addLabel={t.sidebar.newThread}
-        footer={<LanguagePicker />}
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        showLabel={t.sidebar.show}
-        hideLabel={t.sidebar.hide}
-      >
-        {threads.map((thread) => (
-          <SidebarItem
-            key={thread.id}
-            selected={thread.id === selectedId}
-            onSelect={() => setSelectedId(thread.id)}
-            onPlay={() => playThread(thread)}
-            playLabel={t.sidebar.play(thread.filters.query.trim() || thread.name)}
-            playDisabled={browserBusy}
-            running={runningTask === thread.id}
-            onStop={() => stopThread(thread)}
-            stopLabel={t.sidebar.stop(thread.filters.query.trim() || thread.name)}
-            onDelete={() => setThreadToDelete(thread)}
-            deleteLabel={t.sidebar.delete(thread.name)}
-          >
-            {thread.name}
-          </SidebarItem>
-        ))}
-      </Sidebar>
-      <Center>
-        <Main>
-          <Status role="status" aria-live="polite">
-            {(browserState.status === "done" ||
-              browserState.status === "failed") &&
-              browserState.message}
-          </Status>
-          {deletedPosts.length > 0 && (
-            <UndoBar
-              message={t.results.postDeleted}
-              undoLabel={t.results.undo}
-              dismissLabel={t.results.dismiss}
-              onUndo={undoDelete}
-              onDismiss={() => setDeletedPosts([])}
-            />
-          )}
-          <SearchResults
-            onDelete={(post) => {
-              if (selectedThread) void deletePost(selectedThread.id, post);
-            }}
-            threadName={selectedThread?.name ?? null}
-            results={visiblePosts}
-            hiddenCount={hiddenCount}
-            crawling={
-              browserState.status === "running" &&
-              browserState.task === selectedThread?.id
+      {settingsOpen ? (
+        <SettingsPage onClose={closeSettings} dimmed={!focused} />
+      ) : (
+        <>
+          <Sidebar
+            title={t.sidebar.title}
+            dimmed={!focused}
+            onAdd={() => setSearchDialogOpen(true)}
+            addLabel={t.sidebar.newThread}
+            footer={
+              <SidebarSettingsButton ref={settingsButtonRef} onClick={() => setSettingsOpen(true)}>
+                {t.sidebar.settings}
+              </SidebarSettingsButton>
             }
+            collapsed={sidebarCollapsed}
+            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+            showLabel={t.sidebar.show}
+            hideLabel={t.sidebar.hide}
+          >
+            {threads.map((thread) => (
+              <SidebarItem
+                key={thread.id}
+                selected={thread.id === selectedId}
+                onSelect={() => selectThread(thread.id)}
+                onPlay={() => playThread(thread)}
+                playLabel={t.sidebar.play(thread.filters.query.trim() || thread.name)}
+                playDisabled={browserBusy}
+                running={runningTask === thread.id}
+                onStop={() => stopThread(thread)}
+                stopLabel={t.sidebar.stop(thread.filters.query.trim() || thread.name)}
+                onDelete={() => setThreadToDelete(thread)}
+                deleteLabel={t.sidebar.delete(thread.name)}
+              >
+                {thread.name}
+              </SidebarItem>
+            ))}
+          </Sidebar>
+          <Center>
+            <Main>
+              <Status role="status" aria-live="polite">
+                {(browserState.status === "done" ||
+                  browserState.status === "failed") &&
+                  browserState.message}
+              </Status>
+              {deletedPosts.length > 0 && (
+                <UndoBar
+                  message={t.results.postDeleted}
+                  undoLabel={t.results.undo}
+                  dismissLabel={t.results.dismiss}
+                  onUndo={undoDelete}
+                  onDismiss={() => setDeletedPosts([])}
+                />
+              )}
+              <SearchResults
+                onDelete={(post) => {
+                  if (selectedThread) void deletePost(selectedThread.id, post);
+                }}
+                threadName={selectedThread?.name ?? null}
+                results={visiblePosts}
+                hiddenCount={hiddenCount}
+                crawling={
+                  browserState.status === "running" &&
+                  browserState.task === selectedThread?.id
+                }
+              />
+            </Main>
+          </Center>
+          <FilterBar
+            collapsed={filterBarCollapsed}
+            onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
+            threadName={selectedThread?.name ?? null}
+            filters={selectedThread?.filters ?? null}
+            onChange={(filters) => {
+              if (selectedThread) setThreadFilters(selectedThread.id, filters);
+            }}
           />
-        </Main>
-      </Center>
-      <FilterBar
-        collapsed={filterBarCollapsed}
-        onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
-        threadName={selectedThread?.name ?? null}
-        filters={selectedThread?.filters ?? null}
-        onChange={(filters) => {
-          if (selectedThread) setThreadFilters(selectedThread.id, filters);
-        }}
-      />
+        </>
+      )}
       <ConfirmDialog
         open={threadToDelete !== null}
         title={threadToDelete ? t.deleteDialog.title(threadToDelete.name) : ""}

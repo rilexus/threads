@@ -8,6 +8,7 @@
  */
 
 import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
+import type { Appearance } from './appearance'
 import type { Language, LanguageState } from './i18n'
 import type { ThreadFilters, ThreadRecord } from './threads'
 
@@ -26,13 +27,19 @@ export const InvokeChannel = {
   PostsDelete: 'posts:delete',
   PostsRestore: 'posts:restore',
   SettingsGetLanguage: 'settings:get-language',
-  SettingsSetLanguage: 'settings:set-language'
+  SettingsSetLanguage: 'settings:set-language',
+  SettingsGetAppearance: 'settings:get-appearance',
+  SettingsSetAppearance: 'settings:set-appearance'
 } as const
 
 /** Events main pushes to the renderer. */
 export const EventChannel = {
   WindowFocusChanged: 'window:focus-changed',
-  SearchPostsFound: 'search:posts-found'
+  SearchPostsFound: 'search:posts-found',
+  /** The person chose Settings in the app menu. */
+  MenuOpenSettings: 'menu:open-settings',
+  /** The person chose View > Toggle Sidebar. */
+  MenuToggleSidebar: 'menu:toggle-sidebar'
 } as const
 
 export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
@@ -71,6 +78,9 @@ export interface InvokeContract {
     args: [setting: Language | null]
     result: LanguageState
   }
+  [InvokeChannel.SettingsGetAppearance]: { args: []; result: Appearance }
+  /** Returns the saved appearance. */
+  [InvokeChannel.SettingsSetAppearance]: { args: [appearance: Appearance]; result: Appearance }
   /** Stops the thread's crawl, if one is running, and deletes it with its posts. */
   [InvokeChannel.ThreadsDelete]: { args: [threadId: string]; result: void }
   [InvokeChannel.ThreadsListPosts]: { args: [threadId: string]; result: SearchResult[] }
@@ -84,6 +94,8 @@ export interface InvokeContract {
 export interface EventContract {
   [EventChannel.WindowFocusChanged]: { focused: boolean }
   [EventChannel.SearchPostsFound]: PostsFound
+  [EventChannel.MenuOpenSettings]: void
+  [EventChannel.MenuToggleSidebar]: void
 }
 
 export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']

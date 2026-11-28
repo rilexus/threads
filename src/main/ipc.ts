@@ -6,6 +6,7 @@ import {
   type InvokeArgs,
   type InvokeResult
 } from '../shared/ipc'
+import { isAppearance } from '../shared/appearance'
 import { isLanguage } from '../shared/i18n'
 import { isSearchFilter, isTimeRange, SearchFilter, TimeRange } from '../shared/search'
 import { isThreadFilters, MAX_THREAD_NAME_LENGTH } from '../shared/threads'
@@ -23,6 +24,8 @@ import {
 } from './db'
 import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from './chrome'
 import { getLanguageState, setLanguageSetting, t } from './language'
+import { getAppearance, setAppearance } from './appearance'
+import { buildAppMenu } from './menu'
 
 type Handler<C extends InvokeChannel> = (
   event: IpcMainInvokeEvent,
@@ -92,7 +95,19 @@ export function registerIpcHandlers(): void {
     if (setting !== null && !isLanguage(setting)) {
       throw new TypeError(`Unknown language: ${String(setting)}`)
     }
-    return setLanguageSetting(setting)
+    const state = setLanguageSetting(setting)
+    // The menu's own labels are in the app's language too.
+    buildAppMenu()
+    return state
+  })
+
+  handle(InvokeChannel.SettingsGetAppearance, () => getAppearance())
+
+  handle(InvokeChannel.SettingsSetAppearance, (_event, appearance) => {
+    if (!isAppearance(appearance)) {
+      throw new TypeError(`Unknown appearance: ${String(appearance)}`)
+    }
+    return setAppearance(appearance)
   })
 
   handle(InvokeChannel.ThreadsCreate, (_event, name) => {

@@ -18,6 +18,12 @@ const Legend = styled.legend`
   color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
+const Description = styled.p`
+  margin: ${({ theme }) => theme.space(1)} 0 0;
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
 const Track = styled.div`
   display: flex;
   padding: 2px;
@@ -69,6 +75,8 @@ interface SegmentedControlProps<T extends string> {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
+  /** A short hint below the options. Screen readers read it with the group. */
+  description?: string;
 }
 
 /** A row of mutually exclusive options. Arrow keys move between them. */
@@ -77,11 +85,13 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
+  description,
 }: SegmentedControlProps<T>) {
   const name = useId();
+  const descriptionId = useId();
 
   return (
-    <Fieldset>
+    <Fieldset aria-describedby={description ? descriptionId : undefined}>
       <Legend>{label}</Legend>
       <Track>
         {options.map((option) => (
@@ -98,6 +108,7 @@ export function SegmentedControl<T extends string>({
           </Segment>
         ))}
       </Track>
+      {description && <Description id={descriptionId}>{description}</Description>}
     </Fieldset>
   );
 }

@@ -61,8 +61,21 @@ visible while it crawls, because Chrome slows down hidden tabs. The tab stays op
 If a crawl keeps running without posts, check its tab in Chrome. Threads might be asking you to
 sign in.
 
-The app is available in English, German, and Russian. It follows your macOS language. To choose
-one, use **Language** at the bottom of the sidebar.
+To show or hide the sidebar, click the sidebar button at its top, or choose
+**View > Toggle Sidebar** (Control-Command-S).
+
+## Change settings
+
+To open the settings page, click **Settings** at the bottom of the sidebar, or choose
+**Threads > Settings…** (Command-Comma). Changes apply and save right away. The settings page
+has its own sidebar of tabs in place of your threads. To go back, click **Done** or press Escape.
+
+The **General** tab has these settings:
+
+- **Language**: English, German, or Russian. By default, the app follows your macOS language.
+- **Appearance**: light or dark. By default, the app follows your macOS appearance.
+
+The tab also shows the app's version and the Electron, Chromium, and Node.js versions it runs on.
 
 ## Scripts
 
@@ -100,7 +113,7 @@ When you click a thread's play button, the main process does the following:
    1. Scrolls with the mouse wheel by a random distance, sometimes back up, and pauses for a
       random time.
 
-Threads, their posts, and the language setting are stored in a SQLite database,
+Threads, their posts, and your settings are stored in a SQLite database,
 `~/Library/Application Support/threads/threads.db`. The interface shows posts as plain text. It
 never renders HTML from the page.
 
@@ -118,6 +131,8 @@ src/
 │   ├── scroll.ts       # Varied, person-like scrolling
 │   ├── db.ts           # SQLite database: threads, posts, and settings
 │   ├── language.ts     # The language setting and main-process messages
+│   ├── appearance.ts   # The appearance setting, applied through nativeTheme
+│   ├── menu.ts         # The menu bar, with Settings in the app menu
 │   └── lib/            # CDP client, browser and page automation, workflow tools
 ├── preload/
 │   └── index.ts        # window.api: invoke() and on()
@@ -125,10 +140,12 @@ src/
 │   ├── App.tsx         # Layout and app state
 │   ├── i18n.tsx        # Language provider and useI18n()
 │   ├── thread.ts       # Thread data model
-│   ├── components/     # Sidebar, filter bar, top bar, dialog, and other UI
+│   ├── components/     # Sidebar, filter bar, dialog, and other UI
+│   ├── pages/          # Full pages, such as settings
 │   └── styles/         # Light and dark themes
 └── shared/
     ├── i18n/           # Languages, plural rules, and English, German, and Russian messages
+    ├── appearance.ts   # Appearance values
     ├── ipc.ts          # IPC channel names and their types
     ├── search.ts       # Search filters, results, and crawl types
     └── threads.ts      # Thread types and validation

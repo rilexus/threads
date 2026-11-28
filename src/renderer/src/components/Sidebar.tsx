@@ -1,8 +1,10 @@
-import { useId, type ReactNode } from "react";
+import { useId, type ReactNode, type Ref } from "react";
 import styled, { css } from "styled-components";
 import { PanelToggle } from "./PanelToggle";
 
-const Aside = styled.aside<{ $collapsed: boolean }>`
+// A plain container, not an <aside>: the column is the page's navigation, and
+// its <nav> is the landmark screen readers list.
+const Aside = styled.div<{ $collapsed: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(4)};
@@ -105,6 +107,18 @@ const ItemRow = styled.div<{ $selected: boolean }>`
   &:focus-within [data-reveal] {
     opacity: 1;
   }
+
+  /* In an inactive window, the selection turns gray, so the active window
+     stands out. */
+  ${({ $selected, theme }) =>
+    $selected &&
+    css`
+      [data-inactive] &,
+      [data-inactive] &:hover {
+        background: ${theme.colors.border};
+        color: ${theme.colors.text};
+      }
+    `}
 `;
 
 const ItemButton = styled.button`
@@ -190,14 +204,14 @@ interface SidebarItemProps {
   /** Shows a play button at the end of the row. */
   onPlay?: () => void;
   /** Describes what the play button does, for screen readers and the tooltip. */
-  playLabel: string;
+  playLabel?: string;
   /** Disables the play button, for example while another action runs. */
   playDisabled?: boolean;
   /** Turns the play button into a stop button while the item's action runs. */
   running?: boolean;
   onStop?: () => void;
   /** Describes what the stop button does, for screen readers and the tooltip. */
-  stopLabel: string;
+  stopLabel?: string;
   /** Shows a delete button before the play button. */
   onDelete?: () => void;
   /** Describes what the delete button does, for screen readers and the tooltip. */
@@ -229,7 +243,7 @@ export function SidebarItem({
     <ItemRow $selected={selected}>
       <ItemButton
         type="button"
-        aria-current={selected ? "true" : undefined}
+        aria-current={selected ? "page" : undefined}
         onClick={onSelect}
       >
         {children}
@@ -260,6 +274,61 @@ export function SidebarItem({
   );
 }
 
+const FooterButton = styled.button`
+  display: flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space(2)};
+  width: 100%;
+  min-height: 28px;
+  padding: ${({ theme }) => `${theme.space(1)} ${theme.space(2)}`};
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: ${({ theme }) => theme.colors.text};
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.border};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.accent};
+    outline-offset: 1px;
+  }
+`;
+
+function GearIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
+      <path
+        d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+interface SidebarSettingsButtonProps {
+  ref?: Ref<HTMLButtonElement>;
+  onClick: () => void;
+  children: ReactNode;
+}
+
+/** Opens the settings page. Goes in the sidebar's footer. */
+export function SidebarSettingsButton({ ref, onClick, children }: SidebarSettingsButtonProps) {
+  return (
+    <FooterButton ref={ref} type="button" onClick={onClick}>
+      <GearIcon />
+      {children}
+    </FooterButton>
+  );
+}
+
 function PlusIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -270,12 +339,12 @@ function PlusIcon() {
 
 interface SidebarProps {
   title: string;
-  /** Dims the title while the window is out of focus. */
+  /** Dims the title and grays the selection while the window is out of focus. */
   dimmed?: boolean;
   /** Shows a plus button next to the title. */
   onAdd?: () => void;
   /** Describes what the plus button adds, for screen readers and the tooltip. */
-  addLabel: string;
+  addLabel?: string;
   /** Navigation items for the app's top-level sections. */
   children?: ReactNode;
   /** Controls below the navigation, such as settings. */
@@ -305,7 +374,7 @@ export function Sidebar({
   // The toggle comes first in both states, so it keeps keyboard focus when
   // the sidebar collapses or expands.
   return (
-    <Aside id={id} $collapsed={collapsed} aria-label={title}>
+    <Aside id={id} $collapsed={collapsed} data-inactive={dimmed || undefined}>
       <Header>
         <PanelToggle
           side="left"
