@@ -13,15 +13,79 @@ export function isSearchFilter(value: unknown): value is SearchFilter {
   return searchFilters.includes(value as SearchFilter)
 }
 
+/** How far back a thread's posts go. */
+export const TimeRange = {
+  Day: '1d',
+  ThreeDays: '3d',
+  Week: '7d',
+  Month: '1m'
+} as const
+
+export type TimeRange = (typeof TimeRange)[keyof typeof TimeRange]
+
+export const timeRanges: readonly TimeRange[] = Object.values(TimeRange)
+
+export function isTimeRange(value: unknown): value is TimeRange {
+  return timeRanges.includes(value as TimeRange)
+}
+
+/** The earliest publish time within `range`, counted back from `now`. */
+export function timeRangeStart(range: TimeRange, now: Date = new Date()): Date {
+  const start = new Date(now)
+  if (range === TimeRange.Month) {
+    // The same day of the previous month, or its last day when it's shorter:
+    // a month before March 31 is February 28 or 29, not March 3.
+    const day = start.getDate()
+    start.setDate(1)
+    start.setMonth(start.getMonth() - 1)
+    const lastDay = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()
+    start.setDate(Math.min(day, lastDay))
+  } else {
+    const days = range === TimeRange.Day ? 1 : range === TimeRange.ThreeDays ? 3 : 7
+    start.setDate(start.getDate() - days)
+  }
+  return start
+}
+
+/**
+ * Whether a post was published within `range`. Posts without a publish date,
+ * such as profiles, count as within it, since their age is unknown.
+ */
+export function isWithinTimeRange(
+  publishedAt: string | null,
+  range: TimeRange,
+  now: Date = new Date()
+): boolean {
+  if (!publishedAt) return true
+  return new Date(publishedAt).getTime() >= timeRangeStart(range, now).getTime()
+}
+
 /** One result from a Threads search page. */
 export interface SearchResult {
-  /** The result's `data-pagelet` value, unique on the page. */
+  /** Identifies the post within a search: its link, or its text when it has no link. */
   id: string
   /** The result's visible text. */
   text: string
   /** The address of the post it shows, or null when it has no post link. */
   url: string | null
+  /** When the post was published, as an ISO 8601 string, or null when the page doesn't say. */
+  publishedAt: string | null
 }
 
 /** The error message of a search that was stopped before it finished. */
 export const SEARCH_STOPPED = 'The search was stopped.'
+
+/** Posts a running crawl found and saved that its thread didn't have yet. */
+export interface PostsFound {
+  /** The thread whose crawl found them. */
+  threadId: string
+  posts: SearchResult[]
+}
+
+/** What a crawl did, once it's stopped. */
+export interface CrawlSummary {
+  /** Posts found during the crawl that were published within its time range. */
+  found: number
+  /** Posts that were new to the thread and saved to the database. */
+  saved: number
+}

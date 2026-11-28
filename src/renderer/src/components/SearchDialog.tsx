@@ -3,6 +3,7 @@ import styled from "styled-components";
 import { Button } from "./Button";
 import { Dialog, DialogActions } from "./Dialog";
 import { TextField } from "./TextField";
+import { useI18n } from "../i18n";
 
 const Form = styled.form`
   display: flex;
@@ -19,8 +20,10 @@ interface SearchDialogProps {
 
 /** Asks for the name of a new thread. */
 export function SearchDialog({ open, onClose, onSubmit }: SearchDialogProps) {
+  const { t } = useI18n();
+
   return (
-    <Dialog open={open} onClose={onClose} title="New search">
+    <Dialog open={open} onClose={onClose} title={t.searchDialog.title}>
       <SearchForm onCancel={onClose} onSubmit={onSubmit} />
     </Dialog>
   );
@@ -34,6 +37,7 @@ function SearchForm({
   onCancel: () => void;
   onSubmit: (thread: string) => void;
 }) {
+  const { t } = useI18n();
   const [thread, setThread] = useState("");
   const trimmed = thread.trim();
 
@@ -45,19 +49,19 @@ function SearchForm({
   return (
     <Form onSubmit={submit}>
       <TextField
-        label="Thread"
+        label={t.searchDialog.threadLabel}
         type="search"
         value={thread}
         onChange={setThread}
-        placeholder="For example, electron"
+        placeholder={t.searchDialog.placeholder}
         autoFocus
       />
       <DialogActions>
         <Button type="button" onClick={onCancel}>
-          Cancel
+          {t.searchDialog.cancel}
         </Button>
         <Button type="submit" $primary disabled={!trimmed}>
-          Add
+          {t.searchDialog.add}
         </Button>
       </DialogActions>
     </Form>

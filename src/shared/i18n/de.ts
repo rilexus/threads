@@ -1,0 +1,100 @@
+import type { Messages } from './en'
+import { plural } from './plural'
+
+const posts = (count: number): string =>
+  plural('de', count, { one: `${count} Beitrag`, other: `${count} Beiträge` })
+
+/** The German messages. Addresses the reader informally, with "du". */
+export const de: Messages = {
+  sidebar: {
+    title: 'Threads',
+    newThread: 'Neue Suche',
+    play: (name) => `Threads nach „${name}“ durchsuchen`,
+    stop: (name) => `Suche nach „${name}“ beenden`,
+    delete: (name) => `„${name}“ löschen`,
+    show: 'Seitenleiste einblenden',
+    hide: 'Seitenleiste ausblenden',
+    language: 'Sprache',
+    systemLanguage: 'Systemsprache',
+  },
+  searchDialog: {
+    title: 'Neue Suche',
+    threadLabel: 'Thread',
+    placeholder: 'Zum Beispiel electron',
+    cancel: 'Abbrechen',
+    add: 'Hinzufügen',
+  },
+  deleteDialog: {
+    title: (name) => `„${name}“ löschen?`,
+    message:
+      'Der Thread und alle gespeicherten Beiträge werden gelöscht. Das kann nicht rückgängig gemacht werden.',
+    cancel: 'Abbrechen',
+    confirm: 'Löschen',
+  },
+  filterBar: {
+    title: 'Filter',
+    show: 'Filter einblenden',
+    hide: 'Filter ausblenden',
+    noThread: 'Wähle einen Thread aus, um seine Filter festzulegen.',
+    query: 'Suchbegriff',
+    filter: 'Filter',
+    top: 'Top',
+    recent: 'Neueste',
+    profiles: 'Profile',
+    period: 'Zeitraum',
+    day: '1 Tag',
+    threeDays: '3 Tage',
+    week: '7 Tage',
+    month: '1 Monat',
+  },
+  results: {
+    noThread:
+      'Wähle einen Thread aus und klicke auf seine Play-Taste, um Threads zu durchsuchen.',
+    waiting: (name) => `Warte auf Beiträge für „${name}“ …`,
+    loading: (name) => `Beiträge für „${name}“ werden geladen …`,
+    empty: (name) =>
+      `„${name}“ hat noch keine Beiträge. Klicke auf seine Play-Taste, um Threads zu durchsuchen.`,
+    count: posts,
+    crawling: (count) => `${posts(count)}. Die Suche läuft weiter: Klicke zum Beenden auf Stopp.`,
+    listLabel: (name) => `Beiträge für ${name}`,
+    noText: 'Dieser Treffer hat keinen Text.',
+    openPost: 'Beitrag öffnen',
+    hidden: (count) =>
+      plural('de', count, {
+        one: `${count} älterer Beitrag ausgeblendet`,
+        other: `${count} ältere Beiträge ausgeblendet`,
+      }),
+    noneInRange: (name) =>
+      `„${name}“ hat keine Beiträge in diesem Zeitraum. Wähle einen längeren Zeitraum, um ältere zu sehen.`,
+    deletePost: 'Beitrag löschen',
+    postDeleted: 'Beitrag gelöscht.',
+    undo: 'Rückgängig',
+    dismiss: 'Ausblenden',
+  },
+  status: {
+    threadsOpen: 'Threads ist in Chrome geöffnet.',
+    crawlStopped: (query, found, saved) =>
+      `Suche nach „${query}“ beendet. ${posts(found)} gefunden, davon ${saved} neu und gespeichert.`,
+    loadThreadsFailed: (reason) => `Deine Threads konnten nicht geladen werden: ${reason}`,
+    saveThreadFailed: (reason) => `Der Thread konnte nicht gespeichert werden: ${reason}`,
+    saveFiltersFailed: (reason) => `Die Filter konnten nicht gespeichert werden: ${reason}`,
+    loadPostsFailed: (reason) =>
+      `Die Beiträge des Threads konnten nicht geladen werden: ${reason}`,
+    deletePostFailed: (reason) => `Der Beitrag konnte nicht gelöscht werden: ${reason}`,
+    threadDeleted: (name) => `„${name}“ wurde gelöscht.`,
+    deleteThreadFailed: (reason) => `Der Thread konnte nicht gelöscht werden: ${reason}`,
+    restorePostFailed:
+      'Der Beitrag konnte nicht wiederhergestellt werden. Vielleicht wurde sein Thread gelöscht oder eine Suche hat ihn erneut gespeichert.',
+  },
+  errors: {
+    chromeNotFound:
+      'Google Chrome wurde nicht gefunden. Installiere Chrome im Ordner „Programme“ und versuche es dann erneut.',
+    chromeLaunchFailed: 'Chrome konnte nicht gestartet werden. Versuche es erneut.',
+    chromeConnectFailed: (port) =>
+      `Keine Verbindung zu Chrome auf Port ${port}. Beende das Chrome-Fenster der App und versuche es dann erneut.`,
+    threadMissing: 'Dieser Thread existiert nicht mehr.',
+    tabClosed: 'Der Such-Tab wurde geschlossen, deshalb wurde die Suche beendet.',
+    tabClosedBeforeResults:
+      'Der Such-Tab wurde geschlossen, bevor die Ergebnisse geladen waren.',
+  },
+}

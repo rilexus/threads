@@ -171,6 +171,10 @@ const BROWSERS = {
  * @param {string} [userDataDir] The browser's user data directory. Defaults
  *   to the one of your installed browser.
  * @returns {Promise<CDPConnection>}
+ * @throws An error with `code` "BROWSER_NOT_DEBUGGABLE" (with `browserName`
+ *   and `inspectUrl`) when the browser doesn't allow remote debugging, or
+ *   "BROWSER_CONNECT_FAILED" (with `browserName` and `port`) when it doesn't
+ *   accept the connection.
  */
 async function connectToRunningBrowser(browser = "chrome", userDataDir) {
   const preset = BROWSERS[browser];
@@ -189,8 +193,11 @@ async function connectToRunningBrowser(browser = "chrome", userDataDir) {
     );
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    throw new Error(
-      `${name} isn't open or doesn't allow remote debugging. Open ${name}, go to ${inspectUrl}, and allow remote debugging.`,
+    throw Object.assign(
+      new Error(
+        `${name} isn't open or doesn't allow remote debugging. Open ${name}, go to ${inspectUrl}, and allow remote debugging.`,
+      ),
+      { code: "BROWSER_NOT_DEBUGGABLE", browserName: name, inspectUrl },
     );
   }
 
@@ -201,9 +208,12 @@ async function connectToRunningBrowser(browser = "chrome", userDataDir) {
   try {
     return await CDPConnection.connect(`ws://127.0.0.1:${port}${browserPath}`);
   } catch (error) {
-    throw new Error(
-      `Couldn't connect to ${name} on port ${port}. Make sure ${name} is open and you approved the connection.`,
-      { cause: error },
+    throw Object.assign(
+      new Error(
+        `Couldn't connect to ${name} on port ${port}. Make sure ${name} is open and you approved the connection.`,
+        { cause: error },
+      ),
+      { code: "BROWSER_CONNECT_FAILED", browserName: name, port },
     );
   }
 }

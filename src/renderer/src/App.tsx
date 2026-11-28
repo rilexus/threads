@@ -1,13 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import styled from "styled-components";
 import { EventChannel, InvokeChannel, type AppInfo } from "../../shared/ipc";
 import { Button } from "./components/Button";
-import { FilterBar, type Filters } from "./components/FilterBar";
+import { FilterBar } from "./components/FilterBar";
 import { SearchDialog } from "./components/SearchDialog";
 import { SearchResults } from "./components/SearchResults";
 import { Sidebar, SidebarItem } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import { createThread, type Thread } from "./thread";
+import type { ThreadFilters } from "../../shared/threads";
+import { fromRecord, insertAt, mergePosts, type Thread } from "./thread";
+import { LanguagePicker } from "./components/LanguagePicker";
+import { UndoBar } from "./components/UndoBar";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { isWithinTimeRange, type SearchResult } from "../../shared/search";
+import { useI18n } from "./i18n";
+import { useStoredBoolean } from "./hooks/useStoredBoolean";
 
 const Layout = styled.div`
   display: flex;
@@ -72,6 +79,15 @@ type BrowserState =
   | { status: "done"; message: string }
   | { status: "failed"; message: string };
 
+interface DeletedPost {
+  /** From PostsDelete, for PostsRestore. */
+  token: string;
+  threadId: string;
+  post: SearchResult;
+  /** Where the post was in its thread's list. */
+  index: number;
+}
+
 /** IPC wraps errors as "Error invoking remote method '…': Error: <message>". */
 function ipcErrorMessage(error: unknown): string {
   const text = error instanceof Error ? error.message : String(error);
@@ -82,6 +98,7 @@ function ipcErrorMessage(error: unknown): string {
 }
 
 export function App() {
+  const { t } = useI18n();
   const { electron, chrome, node } = window.api.versions;
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [focused, setFocused] = useState(() => document.hasFocus());
@@ -91,8 +108,30 @@ export function App() {
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [threads, setThreads] = useState<Thread[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useStoredBoolean("sidebarCollapsed", false);
+  const [filterBarCollapsed, setFilterBarCollapsed] = useStoredBoolean("filterBarCollapsed", false);
+  // The thread the person asked to delete, until they confirm or cancel.
+  const [threadToDelete, setThreadToDelete] = useState<Thread | null>(null);
+  // Threads deleted this session, so a crawl that ends because its thread was
+  // deleted reports that instead of a crawl summary.
+  const deletedThreadIds = useRef(new Set<string>());
+  // Posts deleted this session, newest last, so Undo can put them back.
+  const [deletedPosts, setDeletedPosts] = useState<DeletedPost[]>([]);
   const selectedThread =
     threads.find((thread) => thread.id === selectedId) ?? null;
+
+  // Request: load the saved threads once.
+  useEffect(() => {
+    window.api
+      .invoke(InvokeChannel.ThreadsList)
+      .then((records) => setThreads(records.map(fromRecord)))
+      .catch((error) =>
+        setBrowserState({
+          status: "failed",
+          message: t.status.loadThreadsFailed(ipcErrorMessage(error)),
+        }),
+      );
+  }, []);
 
   // Request: ask main for app details once.
   useEffect(() => {
@@ -108,6 +147,48 @@ export function App() {
     [],
   );
 
+  // Event: a running crawl found new posts. Add them to its thread.
+  useEffect(
+    () =>
+      window.api.on(EventChannel.SearchPostsFound, ({ threadId, posts }) =>
+        setThreads((current) =>
+          current.map((thread) =>
+            thread.id === threadId
+              ? { ...thread, results: mergePosts(thread.results, posts) }
+              : thread,
+          ),
+        ),
+      ),
+    [],
+  );
+
+  // Request: load a thread's saved posts the first time it's selected. Posts
+  // a running crawl added in the meantime are kept.
+  const postsLoaded = useRef(new Set<string>());
+  useEffect(() => {
+    if (!selectedId || postsLoaded.current.has(selectedId)) return;
+    const threadId = selectedId;
+    postsLoaded.current.add(threadId);
+    window.api
+      .invoke(InvokeChannel.ThreadsListPosts, threadId)
+      .then((saved) =>
+        setThreads((current) =>
+          current.map((thread) =>
+            thread.id === threadId
+              ? { ...thread, results: mergePosts(saved, thread.results ?? []) }
+              : thread,
+          ),
+        ),
+      )
+      .catch((error) => {
+        postsLoaded.current.delete(threadId);
+        setBrowserState({
+          status: "failed",
+          message: t.status.loadPostsFailed(ipcErrorMessage(error)),
+        });
+      });
+  }, [selectedId]);
+
   /** Runs one Chrome action. `action` resolves with the message to show when it's done. */
   async function runInBrowser(task: string, action: () => Promise<string>) {
     setBrowserState({ status: "running", task });
@@ -122,29 +203,31 @@ export function App() {
   function openThreads() {
     void runInBrowser("open", async () => {
       await window.api.invoke(InvokeChannel.BrowserOpenThreads);
-      return "Threads is open in Chrome.";
+      return t.status.threadsOpen;
     });
   }
 
   /**
-   * Searches Threads for the thread's query, or for its name when the query is
-   * empty, and stores the results on the thread. Selects the thread so its
-   * results show.
+   * Crawls Threads for the thread's query, or for its name when the query is
+   * empty, until the person clicks stop. Posts new to the thread arrive as
+   * SearchPostsFound events and are added to its list. Selects the thread so
+   * its posts show.
    */
   function playThread(thread: Thread) {
     const query = thread.filters.query.trim() || thread.name;
     setSelectedId(thread.id);
     void runInBrowser(thread.id, async () => {
-      const results = await window.api.invoke(
+      const { found, saved } = await window.api.invoke(
         InvokeChannel.BrowserSearchThreads,
         thread.id,
         query,
         thread.filters.filter,
+        thread.filters.period,
       );
-      setThreads((current) =>
-        current.map((t) => (t.id === thread.id ? { ...t, results } : t)),
-      );
-      return `Found ${results.length} ${results.length === 1 ? "result" : "results"} for “${query}”.`;
+      if (deletedThreadIds.current.has(thread.id)) {
+        return t.status.threadDeleted(thread.name);
+      }
+      return t.status.crawlStopped(query, found, saved);
     });
   }
 
@@ -152,42 +235,147 @@ export function App() {
     void window.api.invoke(InvokeChannel.BrowserStopSearch, thread.id);
   }
 
+  // The selected thread's posts within its time range. Older ones stay saved
+  // and show again when the range is longer.
+  const allPosts = selectedThread?.results ?? null;
+  const visiblePosts =
+    allPosts && selectedThread
+      ? allPosts.filter((post) => isWithinTimeRange(post.publishedAt, selectedThread.filters.period))
+      : allPosts;
+  const hiddenCount = (allPosts?.length ?? 0) - (visiblePosts?.length ?? 0);
+
   const browserBusy = browserState.status === "running";
   const runningTask =
     browserState.status === "running" ? browserState.task : null;
   const opening = browserBusy && browserState.task === "open";
 
-  function addThread(name: string) {
-    // A name that's already in the list, ignoring case, selects that thread
-    // instead of adding a second one.
-    const existing = threads.find(
-      (thread) => thread.name.toLowerCase() === name.toLowerCase(),
-    );
-    if (existing) {
-      setSelectedId(existing.id);
-    } else {
-      const thread = createThread(name);
-      setThreads((current) => [...current, thread]);
-      setSelectedId(thread.id);
-    }
+  /**
+   * Saves a new thread and selects it. When a thread with this name already
+   * exists, ignoring case, the database returns it and it's selected instead.
+   */
+  async function addThread(name: string) {
     setSearchDialogOpen(false);
+    try {
+      const record = await window.api.invoke(InvokeChannel.ThreadsCreate, name);
+      setThreads((current) =>
+        current.some((thread) => thread.id === record.id)
+          ? current
+          : [...current, fromRecord(record)],
+      );
+      setSelectedId(record.id);
+    } catch (error) {
+      setBrowserState({
+        status: "failed",
+        message: t.status.saveThreadFailed(ipcErrorMessage(error)),
+      });
+    }
   }
 
-  function setThreadFilters(id: string, filters: Filters) {
+  /** Removes a post from the screen right away and deletes it from the database. */
+  async function deletePost(threadId: string, post: SearchResult) {
+    const index =
+      threads.find((thread) => thread.id === threadId)?.results?.findIndex((p) => p.id === post.id) ??
+      -1;
+    setThreads((current) =>
+      current.map((thread) =>
+        thread.id === threadId
+          ? { ...thread, results: thread.results?.filter((p) => p.id !== post.id) ?? null }
+          : thread,
+      ),
+    );
+    try {
+      const token = await window.api.invoke(InvokeChannel.PostsDelete, threadId, post.id);
+      if (token) {
+        setDeletedPosts((current) => [...current, { token, threadId, post, index }]);
+      }
+    } catch (error) {
+      // Put it back on screen, since it's still in the database.
+      setThreads((current) =>
+        current.map((thread) =>
+          thread.id === threadId
+            ? { ...thread, results: insertAt(thread.results, post, index) }
+            : thread,
+        ),
+      );
+      setBrowserState({
+        status: "failed",
+        message: t.status.deletePostFailed(ipcErrorMessage(error)),
+      });
+    }
+  }
+
+  /** Restores the most recently deleted post to its place in its thread. */
+  async function undoDelete() {
+    const last = deletedPosts.at(-1);
+    if (!last) return;
+    setDeletedPosts((current) => current.slice(0, -1));
+    try {
+      const restored = await window.api.invoke(InvokeChannel.PostsRestore, last.token);
+      if (!restored) throw new Error(t.status.restorePostFailed);
+      setThreads((current) =>
+        current.map((thread) =>
+          thread.id === last.threadId
+            ? { ...thread, results: insertAt(thread.results, restored, last.index) }
+            : thread,
+        ),
+      );
+      // Show the restored post's thread, so the person sees it come back.
+      setSelectedId(last.threadId);
+    } catch {
+      setBrowserState({ status: "failed", message: t.status.restorePostFailed });
+    }
+  }
+
+  /** Deletes a thread and its posts, after the person confirms. */
+  async function deleteThread(thread: Thread) {
+    setThreadToDelete(null);
+    try {
+      deletedThreadIds.current.add(thread.id);
+      await window.api.invoke(InvokeChannel.ThreadsDelete, thread.id);
+      setThreads((current) => current.filter((t) => t.id !== thread.id));
+      setSelectedId((current) => (current === thread.id ? null : current));
+      // Its posts are gone, so they can't be undeleted.
+      setDeletedPosts((current) => current.filter((p) => p.threadId !== thread.id));
+      postsLoaded.current.delete(thread.id);
+      setBrowserState({ status: "done", message: t.status.threadDeleted(thread.name) });
+    } catch (error) {
+      deletedThreadIds.current.delete(thread.id);
+      setBrowserState({
+        status: "failed",
+        message: t.status.deleteThreadFailed(ipcErrorMessage(error)),
+      });
+    }
+  }
+
+  /** Updates a thread's filters on screen right away and saves them. */
+  function setThreadFilters(id: string, filters: ThreadFilters) {
     setThreads((current) =>
       current.map((thread) =>
         thread.id === id ? { ...thread, filters } : thread,
       ),
     );
+    window.api
+      .invoke(InvokeChannel.ThreadsUpdateFilters, id, filters)
+      .catch((error) =>
+        setBrowserState({
+          status: "failed",
+          message: t.status.saveFiltersFailed(ipcErrorMessage(error)),
+        }),
+      );
   }
 
   return (
     <Layout>
       <Sidebar
-        title="Threads"
+        title={t.sidebar.title}
         dimmed={!focused}
         onAdd={() => setSearchDialogOpen(true)}
-        addLabel="New search"
+        addLabel={t.sidebar.newThread}
+        footer={<LanguagePicker />}
+        collapsed={sidebarCollapsed}
+        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+        showLabel={t.sidebar.show}
+        hideLabel={t.sidebar.hide}
       >
         {threads.map((thread) => (
           <SidebarItem
@@ -195,11 +383,13 @@ export function App() {
             selected={thread.id === selectedId}
             onSelect={() => setSelectedId(thread.id)}
             onPlay={() => playThread(thread)}
-            playLabel={`Search Threads for “${thread.filters.query.trim() || thread.name}”`}
+            playLabel={t.sidebar.play(thread.filters.query.trim() || thread.name)}
             playDisabled={browserBusy}
             running={runningTask === thread.id}
             onStop={() => stopThread(thread)}
-            stopLabel={`Stop the search for “${thread.filters.query.trim() || thread.name}”`}
+            stopLabel={t.sidebar.stop(thread.filters.query.trim() || thread.name)}
+            onDelete={() => setThreadToDelete(thread)}
+            deleteLabel={t.sidebar.delete(thread.name)}
           >
             {thread.name}
           </SidebarItem>
@@ -212,10 +402,23 @@ export function App() {
               browserState.status === "failed") &&
               browserState.message}
           </Status>
+          {deletedPosts.length > 0 && (
+            <UndoBar
+              message={t.results.postDeleted}
+              undoLabel={t.results.undo}
+              dismissLabel={t.results.dismiss}
+              onUndo={undoDelete}
+              onDismiss={() => setDeletedPosts([])}
+            />
+          )}
           <SearchResults
+            onDelete={(post) => {
+              if (selectedThread) void deletePost(selectedThread.id, post);
+            }}
             threadName={selectedThread?.name ?? null}
-            results={selectedThread?.results ?? null}
-            loading={
+            results={visiblePosts}
+            hiddenCount={hiddenCount}
+            crawling={
               browserState.status === "running" &&
               browserState.task === selectedThread?.id
             }
@@ -223,11 +426,25 @@ export function App() {
         </Main>
       </Center>
       <FilterBar
+        collapsed={filterBarCollapsed}
+        onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
         threadName={selectedThread?.name ?? null}
         filters={selectedThread?.filters ?? null}
         onChange={(filters) => {
           if (selectedThread) setThreadFilters(selectedThread.id, filters);
         }}
+      />
+      <ConfirmDialog
+        open={threadToDelete !== null}
+        title={threadToDelete ? t.deleteDialog.title(threadToDelete.name) : ""}
+        message={t.deleteDialog.message}
+        cancelLabel={t.deleteDialog.cancel}
+        confirmLabel={t.deleteDialog.confirm}
+        destructive
+        onConfirm={() => {
+          if (threadToDelete) void deleteThread(threadToDelete);
+        }}
+        onClose={() => setThreadToDelete(null)}
       />
       <SearchDialog
         open={searchDialogOpen}

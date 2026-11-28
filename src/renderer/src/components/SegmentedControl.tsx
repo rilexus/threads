@@ -33,7 +33,7 @@ const Segment = styled.label`
   display: grid;
   place-items: center;
   min-height: 28px;
-  padding: 0 ${({ theme }) => theme.space(2)};
+  padding: 0 ${({ theme }) => theme.space(1)};
   border-radius: 6px;
   font-size: 13px;
   color: ${({ theme }) => theme.colors.text};
@@ -85,7 +85,8 @@ export function SegmentedControl<T extends string>({
       <Legend>{label}</Legend>
       <Track>
         {options.map((option) => (
-          <Segment key={option.value}>
+          // The tooltip shows labels that don't fit a narrow panel.
+          <Segment key={option.value} title={option.label}>
             <Radio
               type="radio"
               name={name}

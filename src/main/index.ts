@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, nativeTheme, shell } from 'electron'
 import { disconnectChrome } from './chrome'
+import { closeDatabase } from './db'
 import { EventChannel } from '../shared/ipc'
 import { registerIpcHandlers, send } from './ipc'
 
@@ -52,9 +53,10 @@ app.whenReady().then(() => {
   })
 })
 
-// Close the CDP connection on quit. Chrome and the tabs it opened stay open.
+// On quit, stop crawls, close the CDP connection, and close the database.
+// Chrome and the tabs the app opened stay open.
 app.on('before-quit', () => {
-  void disconnectChrome()
+  void disconnectChrome().finally(closeDatabase)
 })
 
 app.on('window-all-closed', () => {

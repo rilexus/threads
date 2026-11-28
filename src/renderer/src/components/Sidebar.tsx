@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
-import styled from "styled-components";
+import { useId, type ReactNode } from "react";
+import styled, { css } from "styled-components";
+import { PanelToggle } from "./PanelToggle";
 
-const Aside = styled.aside`
+const Aside = styled.aside<{ $collapsed: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(4)};
@@ -12,11 +13,25 @@ const Aside = styled.aside`
   padding: ${({ theme }) => theme.space(4)};
   border-right: 1px solid ${({ theme }) => theme.colors.border};
   background: ${({ theme }) => theme.colors.surface};
+  transition: width 150ms ease;
 
   /* Give the content more room in narrow windows. */
   @media (max-width: 900px) {
     width: 200px;
   }
+
+  /* Collapsed, only the toggle stays, in a narrow strip. The extra "&"s
+     outrank the narrow-window width above. */
+  ${({ $collapsed }) =>
+    $collapsed &&
+    css`
+      &&& {
+        width: 44px;
+        padding: 8px;
+        align-items: center;
+        overflow: hidden;
+      }
+    `}
 `;
 
 const Header = styled.header`
@@ -27,6 +42,8 @@ const Header = styled.header`
 `;
 
 const Title = styled.h1<{ $dimmed: boolean }>`
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font-size: 17px;
   font-weight: 600;
@@ -59,6 +76,7 @@ const AddButton = styled.button`
 `;
 
 const Nav = styled.nav`
+  flex: 1;
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(1)};
@@ -75,6 +93,17 @@ const ItemRow = styled.div<{ $selected: boolean }>`
 
   &:hover {
     background: ${({ theme, $selected }) => ($selected ? theme.colors.accent : theme.colors.border)};
+  }
+
+  /* Secondary buttons show on the selected row, on hover, and while a button
+     in the row has focus. They stay in the tab order the whole time. */
+  [data-reveal] {
+    opacity: ${({ $selected }) => ($selected ? 1 : 0)};
+  }
+
+  &:hover [data-reveal],
+  &:focus-within [data-reveal] {
+    opacity: 1;
   }
 `;
 
@@ -124,6 +153,21 @@ const PlayButton = styled.button`
   }
 `;
 
+function TrashIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v4M9.2 7v4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function PlayIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
@@ -146,14 +190,18 @@ interface SidebarItemProps {
   /** Shows a play button at the end of the row. */
   onPlay?: () => void;
   /** Describes what the play button does, for screen readers and the tooltip. */
-  playLabel?: string;
+  playLabel: string;
   /** Disables the play button, for example while another action runs. */
   playDisabled?: boolean;
   /** Turns the play button into a stop button while the item's action runs. */
   running?: boolean;
   onStop?: () => void;
   /** Describes what the stop button does, for screen readers and the tooltip. */
-  stopLabel?: string;
+  stopLabel: string;
+  /** Shows a delete button before the play button. */
+  onDelete?: () => void;
+  /** Describes what the delete button does, for screen readers and the tooltip. */
+  deleteLabel?: string;
   children: ReactNode;
 }
 
@@ -165,11 +213,13 @@ export function SidebarItem({
   selected = false,
   onSelect,
   onPlay,
-  playLabel = "Play",
+  playLabel,
   playDisabled = false,
   running = false,
   onStop,
-  stopLabel = "Stop",
+  stopLabel,
+  onDelete,
+  deleteLabel,
   children,
 }: SidebarItemProps) {
   // One button switches between play and stop, so keyboard focus stays on it.
@@ -184,6 +234,17 @@ export function SidebarItem({
       >
         {children}
       </ItemButton>
+      {onDelete && (
+        <PlayButton
+          type="button"
+          data-reveal
+          onClick={onDelete}
+          aria-label={deleteLabel}
+          title={deleteLabel}
+        >
+          <TrashIcon />
+        </PlayButton>
+      )}
       {onPlay && (
         <PlayButton
           type="button"
@@ -214,24 +275,63 @@ interface SidebarProps {
   /** Shows a plus button next to the title. */
   onAdd?: () => void;
   /** Describes what the plus button adds, for screen readers and the tooltip. */
-  addLabel?: string;
+  addLabel: string;
   /** Navigation items for the app's top-level sections. */
   children?: ReactNode;
+  /** Controls below the navigation, such as settings. */
+  footer?: ReactNode;
+  collapsed: boolean;
+  onToggle: () => void;
+  /** What the toggle does in each state, for screen readers and the tooltip. */
+  showLabel: string;
+  hideLabel: string;
 }
 
 /** A column on the left edge of the window for top-level navigation. */
-export function Sidebar({ title, dimmed = false, onAdd, addLabel = "Add", children }: SidebarProps) {
+export function Sidebar({
+  title,
+  dimmed = false,
+  onAdd,
+  addLabel,
+  children,
+  footer,
+  collapsed,
+  onToggle,
+  showLabel,
+  hideLabel,
+}: SidebarProps) {
+  const id = useId();
+
+  // The toggle comes first in both states, so it keeps keyboard focus when
+  // the sidebar collapses or expands.
   return (
-    <Aside>
+    <Aside id={id} $collapsed={collapsed} aria-label={title}>
       <Header>
-        <Title $dimmed={dimmed}>{title}</Title>
-        {onAdd && (
-          <AddButton type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}>
-            <PlusIcon />
-          </AddButton>
+        <PanelToggle
+          side="left"
+          collapsed={collapsed}
+          onToggle={onToggle}
+          controls={id}
+          showLabel={showLabel}
+          hideLabel={hideLabel}
+        />
+        {!collapsed && (
+          <>
+            <Title $dimmed={dimmed}>{title}</Title>
+            {onAdd && (
+              <AddButton type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}>
+                <PlusIcon />
+              </AddButton>
+            )}
+          </>
         )}
       </Header>
-      <Nav aria-label={title}>{children}</Nav>
+      {!collapsed && (
+        <>
+          <Nav aria-label={title}>{children}</Nav>
+          {footer}
+        </>
+      )}
     </Aside>
   );
 }

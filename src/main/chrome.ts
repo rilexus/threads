@@ -1,21 +1,29 @@
-import { SEARCH_STOPPED, type SearchFilter, type SearchResult } from '../shared/search'
+import {
+  SEARCH_STOPPED,
+  type CrawlSummary,
+  isWithinTimeRange,
+  type SearchFilter,
+  type SearchResult,
+  type TimeRange
+} from '../shared/search'
+import { chromeProfileDir, launchChrome } from './chrome-launcher'
+import { savePosts } from './db'
+import { t } from './language'
 import Browser from './lib/browser.js'
 import type Page from './lib/page.js'
+import { pauseAfterScroll, scrollLikeAPerson } from './scroll'
 
 export const THREADS_URL = 'https://www.threads.com'
 
 // Search results are elements whose `data-pagelet` starts with this.
 const RESULT_SELECTOR = '[data-pagelet^="threads_search_results_"]'
-// How often to check the page for results, in milliseconds.
+// How often to check the page for the first results, in milliseconds.
 const POLL_INTERVAL = 200
-// Results load in batches. The list counts as loaded once its size stays the
-// same for SETTLE_TIME, or after SETTLE_TIMEOUT at most.
-const SETTLE_TIME = 1_000
-const SETTLE_TIMEOUT = 5_000
+// How long to wait before trying again after a crawl step fails.
+const RETRY_DELAY = 1_000
 
-// One connection to Chrome, shared by every request. Chrome asks you to approve
-// each new connection, so reusing it avoids a prompt on every click. Requests
-// that arrive while it connects wait for the same attempt.
+// One connection to the app's Chrome, shared by every request. Requests that
+// arrive while it connects, or while Chrome starts, wait for the same attempt.
 let connecting: Promise<Browser> | undefined
 
 function getBrowser(): Promise<Browser> {
@@ -26,17 +34,53 @@ function getBrowser(): Promise<Browser> {
   return connecting
 }
 
+/**
+ * Connects to the Chrome that runs with the app's profile, and starts that
+ * Chrome first when it isn't running.
+ */
 async function connect(): Promise<Browser> {
-  const browser = new Browser({ browser: 'chrome' })
+  try {
+    return await attach()
+  } catch (error) {
+    // Anything other than "not running" or "not reachable" is a real error.
+    if (!isConnectError(error)) throw error
+  }
+
+  await launchChrome()
+  try {
+    return await attach()
+  } catch (error) {
+    throw localizeConnectError(error)
+  }
+}
+
+async function attach(): Promise<Browser> {
+  const browser = new Browser({ browser: 'chrome', userDataDir: chromeProfileDir() })
   await browser.connect()
-  // Chrome closed or dropped the connection, so connect again next time.
+  // Chrome closed or dropped the connection, so connect again next time,
+  // starting Chrome again when it's gone.
   browser.connection?.once('disconnected', () => {
     connecting = undefined
   })
   return browser
 }
 
-// Searches in progress, by search ID, so `stopSearch` can cancel them.
+/** The browser library's codes for "no browser to connect to". */
+function isConnectError(error: unknown): boolean {
+  const { code } = error as { code?: string }
+  return code === 'BROWSER_NOT_DEBUGGABLE' || code === 'BROWSER_CONNECT_FAILED'
+}
+
+/** Replaces the browser library's connection errors with ones in the app's language. */
+function localizeConnectError(error: unknown): unknown {
+  if (!isConnectError(error)) return error
+  const { port = '' } = error as { port?: string }
+  return new Error(port ? t().errors.chromeConnectFailed(port) : t().errors.chromeLaunchFailed, {
+    cause: error
+  })
+}
+
+// Crawls in progress, by thread ID, so `stopSearch` can cancel them.
 const searches = new Map<string, AbortController>()
 
 /** Rejects with SEARCH_STOPPED as soon as `signal` aborts, or settles with `promise`. */
@@ -86,9 +130,8 @@ async function isTabOpen(page: Page): Promise<boolean> {
 }
 
 /**
- * Waits for the first result, then for the list to stop growing. There's no
- * time limit for the first result: it waits until results appear, the search
- * is stopped, or the tab is closed.
+ * Waits for the first result. There's no time limit: it waits until results
+ * appear, the search is stopped, or the tab is closed.
  */
 async function waitForResults(page: Page, signal: AbortSignal): Promise<void> {
   while (true) {
@@ -99,28 +142,16 @@ async function waitForResults(page: Page, signal: AbortSignal): Promise<void> {
       // Checking can fail while the page changes. Keep trying while the tab
       // exists.
       if (!(await isTabOpen(page))) {
-        throw new Error('The search tab was closed before its results loaded.', { cause: error })
+        throw new Error(t().errors.tabClosedBeforeResults, { cause: error })
       }
     }
     await sleep(POLL_INTERVAL, signal)
-  }
-
-  const deadline = Date.now() + SETTLE_TIMEOUT
-  let count = await countResults(page)
-  let stableSince = Date.now()
-  while (Date.now() - stableSince < SETTLE_TIME && Date.now() < deadline) {
-    await sleep(POLL_INTERVAL, signal)
-    const next = await countResults(page)
-    if (next !== count) {
-      count = next
-      stableSince = Date.now()
-    }
   }
 }
 
 /** Reads every result on the page, skipping results nested in another result. */
 function readResults(page: Page): Promise<SearchResult[]> {
-  return evaluate(
+  return evaluate<{ text: unknown; url: string | null; publishedAt: unknown }[]>(
     page,
     `(() => {
       const selector = ${JSON.stringify(RESULT_SELECTOR)};
@@ -128,14 +159,34 @@ function readResults(page: Page): Promise<SearchResult[]> {
         .filter((element) => !element.parentElement?.closest(selector))
         .map((element) => {
           const post = element.querySelector('a[href*="/post/"]');
+          const time = element.querySelector('time[datetime]');
           return {
-            id: element.dataset.pagelet,
             text: element.innerText.trim(),
             url: post ? post.href : null,
+            publishedAt: time ? time.getAttribute('datetime') : null,
           };
         });
     })()`
+  ).then((results) =>
+    results.map(({ text, url, publishedAt }) => {
+      // The page is untrusted, so check what it returned.
+      const safeUrl = isThreadsUrl(url) ? url : null
+      const safeText = String(text ?? '')
+      return {
+        id: safeUrl ?? `text:${safeText}`,
+        text: safeText,
+        url: safeUrl,
+        publishedAt: toIsoDate(publishedAt)
+      }
+    })
   )
+}
+
+/** The date as an ISO 8601 string, or null when it isn't a valid date. */
+function toIsoDate(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const time = Date.parse(value)
+  return Number.isNaN(time) ? null : new Date(time).toISOString()
 }
 
 // The page is untrusted, so keep only links to posts on Threads.
@@ -154,49 +205,85 @@ export async function openThreadsInChrome(): Promise<void> {
 }
 
 /**
- * Opens a Threads search in a new tab of the Chrome window you have open, waits
- * for its results to load, and returns them. The tab stays open.
+ * Crawls a Threads search in a new tab of the Chrome window you have open.
  *
- * `searchId` names the search for `stopSearch`. Starting a search with the ID
- * of one in progress stops the earlier one.
+ * Once the first results load, it keeps reading the posts on the page, saves
+ * the ones published within `period` that are new to the thread, passes those to `onPosts`, and scrolls for more,
+ * with pauses in between. It doesn't stop on its own: call `stopSearch` with
+ * the same `threadId`. Starting a crawl for a thread whose crawl is running
+ * stops the earlier one. The tab stays open.
  *
- * @throws SEARCH_STOPPED when the search is stopped before it finishes.
+ * @returns What the crawl found and saved, once it's stopped.
+ * @throws If the tab can't open, or is closed during the crawl.
  */
-export async function searchThreadsInChrome(
-  searchId: string,
+export async function crawlThreadsInChrome(
+  threadId: string,
   query: string,
-  filter: SearchFilter
-): Promise<SearchResult[]> {
+  filter: SearchFilter,
+  period: TimeRange,
+  onPosts: (posts: SearchResult[]) => void
+): Promise<CrawlSummary> {
   const url = new URL('/search', THREADS_URL)
   url.searchParams.set('q', query)
   url.searchParams.set('filter', filter)
 
-  searches.get(searchId)?.abort()
+  searches.get(threadId)?.abort()
   const controller = new AbortController()
-  searches.set(searchId, controller)
+  searches.set(threadId, controller)
   const { signal } = controller
+
+  // Posts read during this crawl, by ID, so each is checked once.
+  const seen = new Set<string>()
+  let found = 0
+  let saved = 0
 
   try {
     const page = await abortable(openInChrome(url.href), signal)
     await waitForResults(page, signal)
-    const results = await abortable(readResults(page), signal)
-    return results.map((result) => ({
-      id: String(result.id),
-      text: String(result.text),
-      url: isThreadsUrl(result.url) ? result.url : null
-    }))
+
+    while (true) {
+      try {
+        const results = await abortable(readResults(page), signal)
+        const fresh = results.filter((post) => !seen.has(post.id))
+        for (const post of fresh) seen.add(post.id)
+        // Only posts published within the thread's time range count.
+        const recent = fresh.filter((post) => isWithinTimeRange(post.publishedAt, period))
+        if (recent.length > 0) {
+          found += recent.length
+          const added = savePosts(threadId, query, filter, recent)
+          saved += added.length
+          if (added.length > 0) onPosts(added)
+        }
+
+        await abortable(scrollLikeAPerson(page), signal)
+        await sleep(pauseAfterScroll(), signal)
+      } catch (error) {
+        if (signal.aborted) throw error
+        // A step can fail while the page changes. Keep going while the tab
+        // exists.
+        if (!(await isTabOpen(page))) {
+          throw new Error(t().errors.tabClosed, { cause: error })
+        }
+        await sleep(RETRY_DELAY, signal)
+      }
+    }
+  } catch (error) {
+    // Stopping is how a crawl ends, so report what it did.
+    if (signal.aborted) return { found, saved }
+    throw error
   } finally {
-    if (searches.get(searchId) === controller) searches.delete(searchId)
+    if (searches.get(threadId) === controller) searches.delete(threadId)
   }
 }
 
-/** Stops the search with this ID, if one is in progress. */
-export function stopSearch(searchId: string): void {
-  searches.get(searchId)?.abort()
+/** Stops the thread's crawl, if one is running. */
+export function stopSearch(threadId: string): void {
+  searches.get(threadId)?.abort()
 }
 
-/** Disconnects from Chrome. Chrome and its tabs stay open. */
+/** Stops every crawl and disconnects from Chrome. Chrome and its tabs stay open. */
 export async function disconnectChrome(): Promise<void> {
+  for (const controller of searches.values()) controller.abort()
   const pending = connecting
   connecting = undefined
   const browser = await pending?.catch(() => undefined)

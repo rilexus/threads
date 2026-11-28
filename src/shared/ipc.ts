@@ -7,7 +7,9 @@
  * refer to channels through these constants, never by their string.
  */
 
-import type { SearchFilter, SearchResult } from './search'
+import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
+import type { Language, LanguageState } from './i18n'
+import type { ThreadFilters, ThreadRecord } from './threads'
 
 /** Requests the renderer sends to main. */
 export const InvokeChannel = {
@@ -15,12 +17,22 @@ export const InvokeChannel = {
   WindowSetTitle: 'window:set-title',
   BrowserOpenThreads: 'browser:open-threads',
   BrowserSearchThreads: 'browser:search-threads',
-  BrowserStopSearch: 'browser:stop-search'
+  BrowserStopSearch: 'browser:stop-search',
+  ThreadsList: 'threads:list',
+  ThreadsCreate: 'threads:create',
+  ThreadsUpdateFilters: 'threads:update-filters',
+  ThreadsDelete: 'threads:delete',
+  ThreadsListPosts: 'threads:list-posts',
+  PostsDelete: 'posts:delete',
+  PostsRestore: 'posts:restore',
+  SettingsGetLanguage: 'settings:get-language',
+  SettingsSetLanguage: 'settings:set-language'
 } as const
 
 /** Events main pushes to the renderer. */
 export const EventChannel = {
-  WindowFocusChanged: 'window:focus-changed'
+  WindowFocusChanged: 'window:focus-changed',
+  SearchPostsFound: 'search:posts-found'
 } as const
 
 export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
@@ -38,15 +50,40 @@ export interface InvokeContract {
   [InvokeChannel.WindowSetTitle]: { args: [title: string]; result: void }
   [InvokeChannel.BrowserOpenThreads]: { args: []; result: void }
   [InvokeChannel.BrowserSearchThreads]: {
-    args: [searchId: string, query: string, filter: SearchFilter]
-    result: SearchResult[]
+    args: [threadId: string, query: string, filter: SearchFilter, period: TimeRange]
+    /** Resolves once the crawl is stopped. Posts arrive as SearchPostsFound events. */
+    result: CrawlSummary
   }
-  [InvokeChannel.BrowserStopSearch]: { args: [searchId: string]; result: void }
+  [InvokeChannel.BrowserStopSearch]: { args: [threadId: string]; result: void }
+  [InvokeChannel.ThreadsList]: { args: []; result: ThreadRecord[] }
+  /** Returns the existing thread when one has this name, ignoring case. */
+  [InvokeChannel.ThreadsCreate]: { args: [name: string]; result: ThreadRecord }
+  /** Returns a token for PostsRestore, or null when the thread has no such post. */
+  [InvokeChannel.PostsDelete]: {
+    args: [threadId: string, postId: string]
+    result: string | null
+  }
+  /** Returns the restored post, or null when it can't be restored. */
+  [InvokeChannel.PostsRestore]: { args: [undoToken: string]; result: SearchResult | null }
+  [InvokeChannel.SettingsGetLanguage]: { args: []; result: LanguageState }
+  /** Pass null to follow the system language. */
+  [InvokeChannel.SettingsSetLanguage]: {
+    args: [setting: Language | null]
+    result: LanguageState
+  }
+  /** Stops the thread's crawl, if one is running, and deletes it with its posts. */
+  [InvokeChannel.ThreadsDelete]: { args: [threadId: string]; result: void }
+  [InvokeChannel.ThreadsListPosts]: { args: [threadId: string]; result: SearchResult[] }
+  [InvokeChannel.ThreadsUpdateFilters]: {
+    args: [id: string, filters: ThreadFilters]
+    result: void
+  }
 }
 
 /** Payload of each event. */
 export interface EventContract {
   [EventChannel.WindowFocusChanged]: { focused: boolean }
+  [EventChannel.SearchPostsFound]: PostsFound
 }
 
 export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']

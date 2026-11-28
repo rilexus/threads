@@ -8,6 +8,10 @@ export interface Theme {
     accent: string
     /** Text on an `accent` background. */
     onAccent: string
+    /** For destructive actions, such as deleting. */
+    danger: string
+    /** Text on a `danger` background. */
+    onDanger: string
   }
   font: {
     family: string
@@ -37,7 +41,10 @@ export const lightTheme: Theme = {
     textSecondary: '#5f5f66',
     border: '#d2d2d7',
     accent: '#0060df',
-    onAccent: '#ffffff'
+    onAccent: '#ffffff',
+    // 5.8:1 with onDanger.
+    danger: '#c5221f',
+    onDanger: '#ffffff'
   }
 }
 
@@ -50,6 +57,9 @@ export const darkTheme: Theme = {
     textSecondary: '#aeaeb2',
     border: '#3a3a3c',
     accent: '#4c9dff',
-    onAccent: '#0b0b0d'
+    onAccent: '#0b0b0d',
+    // 6.97:1 with onDanger.
+    danger: '#ff6961',
+    onDanger: '#0b0b0d'
   }
 }

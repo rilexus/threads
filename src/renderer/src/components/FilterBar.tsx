@@ -1,9 +1,13 @@
-import styled from "styled-components";
-import { SearchFilter } from "../../../shared/search";
+import { useId } from "react";
+import styled, { css } from "styled-components";
+import { PanelToggle } from "./PanelToggle";
+import { SearchFilter, TimeRange } from "../../../shared/search";
+import type { ThreadFilters } from "../../../shared/threads";
 import { SegmentedControl } from "./SegmentedControl";
 import { TextField } from "./TextField";
+import { useI18n } from "../i18n";
 
-const Aside = styled.aside`
+const Aside = styled.aside<{ $collapsed: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(4)};
@@ -14,17 +18,38 @@ const Aside = styled.aside`
   padding: ${({ theme }) => theme.space(4)};
   border-left: 1px solid ${({ theme }) => theme.colors.border};
   background: ${({ theme }) => theme.colors.surface};
+  transition: width 150ms ease;
 
   /* Give the content more room in narrow windows. */
   @media (max-width: 900px) {
     width: 220px;
   }
+
+  /* Collapsed, only the toggle stays, in a narrow strip. The extra "&"s
+     outrank the narrow-window width above. */
+  ${({ $collapsed }) =>
+    $collapsed &&
+    css`
+      &&& {
+        width: 44px;
+        padding: 8px;
+        align-items: center;
+        overflow: hidden;
+      }
+    `}
 `;
 
 const Header = styled.header`
   display: flex;
+  align-items: flex-start;
+  gap: ${({ theme }) => theme.space(2)};
+`;
+
+const Heading = styled.div`
+  display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(0.5)};
+  flex: 1;
   min-width: 0;
 `;
 
@@ -44,47 +69,74 @@ const Subtitle = styled.p`
   white-space: nowrap;
 `;
 
-export interface Filters {
-  query: string;
-  filter: SearchFilter;
-}
-
-const filterOptions = [
-  { value: SearchFilter.Top, label: "Top" },
-  { value: SearchFilter.Recent, label: "Recent" },
-  { value: SearchFilter.Profiles, label: "Profiles" },
-] as const;
-
 interface FilterBarProps {
   /** The selected thread's name, or null when no thread is selected. */
   threadName: string | null;
-  filters: Filters | null;
-  onChange: (filters: Filters) => void;
+  filters: ThreadFilters | null;
+  onChange: (filters: ThreadFilters) => void;
+  collapsed: boolean;
+  onToggle: () => void;
 }
 
 /** A column on the right edge of the window with the selected thread's filters. */
-export function FilterBar({ threadName, filters, onChange }: FilterBarProps) {
+export function FilterBar({
+  threadName,
+  filters,
+  onChange,
+  collapsed,
+  onToggle,
+}: FilterBarProps) {
+  const { t } = useI18n();
+  const id = useId();
+
   return (
-    <Aside aria-labelledby="filter-bar-title">
+    <Aside id={id} $collapsed={collapsed} aria-label={t.filterBar.title}>
       <Header>
-        <Title id="filter-bar-title">Filters</Title>
-        <Subtitle title={threadName ?? undefined}>
-          {threadName ?? "Select a thread to set its filters."}
-        </Subtitle>
+        {!collapsed && (
+          <Heading>
+            <Title>{t.filterBar.title}</Title>
+            <Subtitle title={threadName ?? undefined}>
+              {threadName ?? t.filterBar.noThread}
+            </Subtitle>
+          </Heading>
+        )}
+        <PanelToggle
+          side="right"
+          collapsed={collapsed}
+          onToggle={onToggle}
+          controls={id}
+          showLabel={t.filterBar.show}
+          hideLabel={t.filterBar.hide}
+        />
       </Header>
-      {filters && (
+      {!collapsed && filters && (
         <>
           <TextField
-            label="Search query"
+            label={t.filterBar.query}
             type="search"
             value={filters.query}
             onChange={(query) => onChange({ ...filters, query })}
           />
           <SegmentedControl
-            label="Filter"
-            options={filterOptions}
+            label={t.filterBar.filter}
+            options={[
+              { value: SearchFilter.Top, label: t.filterBar.top },
+              { value: SearchFilter.Recent, label: t.filterBar.recent },
+              { value: SearchFilter.Profiles, label: t.filterBar.profiles },
+            ]}
             value={filters.filter}
             onChange={(filter) => onChange({ ...filters, filter })}
+          />
+          <SegmentedControl
+            label={t.filterBar.period}
+            options={[
+              { value: TimeRange.Day, label: t.filterBar.day },
+              { value: TimeRange.ThreeDays, label: t.filterBar.threeDays },
+              { value: TimeRange.Week, label: t.filterBar.week },
+              { value: TimeRange.Month, label: t.filterBar.month },
+            ]}
+            value={filters.period}
+            onChange={(period) => onChange({ ...filters, period })}
           />
         </>
       )}
