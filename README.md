@@ -4,8 +4,8 @@ Threads is a macOS desktop app for saved searches on [Threads](https://www.threa
 save each search as a *thread*, run it in the Chrome window you already have open, and read the
 results in the app.
 
-The app runs searches in your own Chrome with your own sign-in, so you don't need an API key or a
-separate browser profile.
+The app runs searches in Google Chrome, in a Chrome profile of its own that it starts for you. You
+sign in to Threads once in that profile, so you don't need an API key.
 
 ## Features
 
@@ -20,7 +20,8 @@ Threads and their results are kept in memory only, so they're gone when you quit
 
 - macOS
 - [Node.js](https://nodejs.org) 20.19 or later, or 22.12 or later
-- Google Chrome, signed in to Threads
+- Google Chrome in `/Applications` or `~/Applications`. To use a Chrome installed elsewhere, set the
+  `CHROME_PATH` environment variable to its executable.
 
 ## Set up
 
@@ -33,10 +34,10 @@ Threads and their results are kept in memory only, so they're gone when you quit
    The `postinstall` script rebuilds `better-sqlite3` for Electron's version of Node.js. Run
    `npm install` again after you change the Electron version.
 
-1. In Chrome, open `chrome://inspect/#remote-debugging` and allow remote debugging.
-
-   Chrome then accepts connections from the app. The first time the app connects, Chrome asks you
-   to approve it. The app keeps that connection until Chrome restarts.
+1. Start the app, and run a search or click a thread's play button. The app opens a Chrome window
+   with its own profile.
+1. In that Chrome window, sign in to Threads. Chrome keeps the sign-in in the app's profile, so you
+   only do this once.
 
 ## Run the app
 
@@ -53,11 +54,15 @@ To run a search:
    the query empty, the search uses the thread's name.
 1. In the sidebar, click the play button next to the thread.
 
-The app opens the search in a new Chrome tab and waits until the results load. To cancel a search,
-click the stop button that replaces the play button. The tab stays open in Chrome either way.
+The app opens the search in a new tab of its Chrome window and crawls it: it keeps scrolling and
+saving new posts until you click the stop button that replaces the play button. Keep the tab
+visible while it crawls, because Chrome slows down hidden tabs. The tab stays open after you stop.
 
-If a search keeps running without results, check its tab in Chrome. Threads might be asking you to
+If a crawl keeps running without posts, check its tab in Chrome. Threads might be asking you to
 sign in.
+
+The app is available in English, German, and Russian. It follows your macOS language. To choose
+one, use **Language** at the bottom of the sidebar.
 
 ## Scripts
 
@@ -79,17 +84,27 @@ The app has the usual three Electron parts:
 - **Renderer** (`src/renderer`): the React interface. It runs sandboxed and can reach the main
   process only through `window.api`.
 
-When you run a search, the main process does the following:
+When you click a thread's play button, the main process does the following:
 
-1. Connects to Chrome through the address that Chrome writes to `DevToolsActivePort` in its
-   profile folder.
+1. Connects to the Chrome that uses the app's profile, in
+   `~/Library/Application Support/threads/chrome-profile`. If that Chrome isn't running, the app
+   starts it with `--remote-debugging-port=0` and connects through the address Chrome writes to
+   `DevToolsActivePort` in the profile. Chrome allows remote debugging only for a profile other
+   than your default one, which is why the app has its own.
 1. Opens `https://www.threads.com/search?q=<query>&filter=<filter>` in a new tab.
 1. Checks the page every 200 ms until elements matching
-   `[data-pagelet^="threads_search_results_"]` appear.
-1. Waits until the number of results stays the same for 1 second, or 5 seconds at most.
-1. Reads each result's text and post link, and sends them to the interface.
+   `[data-pagelet^="threads_search_results_"]` appear. There's no time limit.
+1. Until you stop it, repeats these steps:
+   1. Reads each result's text and post link.
+   1. Saves the posts that are new to the thread, and sends them to the interface.
+   1. Scrolls with the mouse wheel by a random distance, sometimes back up, and pauses for a
+      random time.
 
-The interface shows results as plain text. It never renders HTML from the page.
+Threads, their posts, and the language setting are stored in a SQLite database,
+`~/Library/Application Support/threads/threads.db`. The interface shows posts as plain text. It
+never renders HTML from the page.
+
+The app's Chrome keeps running after you quit the app.
 
 ## Project structure
 
@@ -98,18 +113,25 @@ src/
 ├── main/
 │   ├── index.ts        # App and window setup
 │   ├── ipc.ts          # Request handlers
-│   ├── chrome.ts       # Chrome connection and Threads search
+│   ├── chrome.ts       # Chrome connection and the Threads crawl
+│   ├── chrome-launcher.ts  # Starts Chrome with the app's profile
+│   ├── scroll.ts       # Varied, person-like scrolling
+│   ├── db.ts           # SQLite database: threads, posts, and settings
+│   ├── language.ts     # The language setting and main-process messages
 │   └── lib/            # CDP client, browser and page automation, workflow tools
 ├── preload/
 │   └── index.ts        # window.api: invoke() and on()
 ├── renderer/src/
 │   ├── App.tsx         # Layout and app state
+│   ├── i18n.tsx        # Language provider and useI18n()
 │   ├── thread.ts       # Thread data model
 │   ├── components/     # Sidebar, filter bar, top bar, dialog, and other UI
 │   └── styles/         # Light and dark themes
 └── shared/
+    ├── i18n/           # Languages, plural rules, and English, German, and Russian messages
     ├── ipc.ts          # IPC channel names and their types
-    └── search.ts       # Search filters and the search result type
+    ├── search.ts       # Search filters, results, and crawl types
+    └── threads.ts      # Thread types and validation
 ```
 
 ## Add an IPC channel
@@ -135,11 +157,18 @@ To add an event from the main process to the interface:
 
 The preload script rejects any channel that isn't declared in `src/shared/ipc.ts`.
 
-## Use Brave instead of Chrome
+## Add a message
 
-The browser library also supports Brave. In `src/main/chrome.ts`, change
-`new Browser({ browser: 'chrome' })` to `new Browser({ browser: 'brave' })`, and then allow remote
-debugging at `brave://inspect/#remote-debugging`.
+All interface text lives in `src/shared/i18n/`. To add a message:
+
+1. Add it to `en.ts`. The English messages define the shape that the other languages must match.
+1. Add the German translation to `de.ts` and the Russian one to `ru.ts`. The type check fails if
+   either is missing.
+1. In the renderer, read it with `const { t } = useI18n()`. In the main process, use `t()` from
+   `src/main/language.ts`.
+
+For a count, use `plural()` from `src/shared/i18n/plural.ts`. Russian needs the `one`, `few`, and
+`many` forms.
 
 ## Known issues
 
