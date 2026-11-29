@@ -186,6 +186,7 @@ export function SettingsPage({ onClose, dimmed = false }: SettingsPageProps) {
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
         showLabel={t.sidebar.show}
         hideLabel={t.sidebar.hide}
+        resizeLabel={t.sidebar.resize}
       >
         {tabs.map((id) => (
           <SidebarItem key={id} selected={id === tab} onSelect={() => setTab(id)}>

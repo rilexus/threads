@@ -3,33 +3,9 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { app } from 'electron'
 import { TimeRange, type SearchFilter, type SearchResult } from '../shared/search'
-import type { ThreadFilters, ThreadRecord } from '../shared/threads'
+import type { SearchSettings, SearchRecord } from '../shared/searches'
 
 let db: Database.Database | undefined
-
-// Bump this and add a step to `migrate` when the schema changes.
-const SCHEMA_VERSION = 4
-
-const CREATE_POSTS = `
-  CREATE TABLE posts (
-    id INTEGER PRIMARY KEY,
-    -- The thread whose crawl found the post. Null only for posts saved before
-    -- posts belonged to threads that no thread matched.
-    thread_id TEXT REFERENCES threads (id) ON DELETE CASCADE,
-    -- The query and filter the crawl used.
-    search_query TEXT NOT NULL,
-    search_filter TEXT NOT NULL,
-    -- The post's link, or its text when it has no link. Identifies the post
-    -- within a thread.
-    post_key TEXT NOT NULL,
-    url TEXT,
-    text TEXT NOT NULL,
-    -- When the post was published, from the page. Null when the page doesn't say.
-    published_at TEXT,
-    found_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
-    UNIQUE (thread_id, post_key)
-  )
-`
 
 /** Opens the app's database in its user data folder, creating it on first use. */
 function getDatabase(): Database.Database {
@@ -42,157 +18,176 @@ function getDatabase(): Database.Database {
   return db
 }
 
+// Bump this when the schema changes. Until the app needs to keep data across
+// schema changes, an older database is dropped and created again.
+const SCHEMA_VERSION = 7
+
 /** Brings the schema up to SCHEMA_VERSION. Runs in a transaction. */
 function migrate(database: Database.Database): void {
   const version = database.pragma('user_version', { simple: true }) as number
   if (version >= SCHEMA_VERSION) return
 
+  // Drop the tables from older schemas. Settings stay: their shape hasn't
+  // changed.
   database.exec(`
-    CREATE TABLE IF NOT EXISTS threads (
+    DROP TABLE IF EXISTS posts;
+    DROP TABLE IF EXISTS threads;
+    DROP TABLE IF EXISTS searches;
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE searches (
       id TEXT PRIMARY KEY,
       -- Names are unique, ignoring case.
       name TEXT NOT NULL UNIQUE COLLATE NOCASE,
       search_query TEXT NOT NULL DEFAULT '',
       search_filter TEXT NOT NULL,
       search_period TEXT NOT NULL DEFAULT '${TimeRange.ThreeDays}',
+      -- What the person wants to see. The classification agent uses it.
+      preference TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
-    )
+    );
+
+    CREATE TABLE posts (
+      id INTEGER PRIMARY KEY,
+      -- The search whose crawl found the post.
+      search_id TEXT NOT NULL REFERENCES searches (id) ON DELETE CASCADE,
+      -- The query and filter the crawl used.
+      search_query TEXT NOT NULL,
+      search_filter TEXT NOT NULL,
+      -- The post's link, or its text when it has no link. Identifies the post
+      -- within a search.
+      post_key TEXT NOT NULL,
+      url TEXT,
+      text TEXT NOT NULL,
+      -- When the post was published, from the page. Null when the page doesn't say.
+      published_at TEXT,
+      found_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      -- The classification agent's answer: 1 when the post fits the preference,
+      -- and null when it wasn't classified. Posts that don't fit aren't saved.
+      match INTEGER,
+      -- The preference the post was classified against, and the agent's reason.
+      match_preference TEXT,
+      match_reason TEXT,
+      UNIQUE (search_id, post_key)
+    );
   `)
-
-  database.exec(`
-    CREATE TABLE IF NOT EXISTS settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL
-    )
-  `)
-
-  const postColumns = database.pragma('table_info(posts)') as { name: string }[]
-  if (postColumns.length === 0) {
-    database.exec(CREATE_POSTS)
-  } else if (!postColumns.some((column) => column.name === 'thread_id')) {
-    // Posts from before they belonged to threads. Give each one the thread
-    // that searches for the same query and filter. A thread with an empty
-    // query searches for its name.
-    database.exec(`
-      ALTER TABLE posts RENAME TO posts_before_threads;
-      ${CREATE_POSTS};
-      INSERT OR IGNORE INTO posts
-        (thread_id, search_query, search_filter, post_key, url, text, found_at)
-      SELECT
-        (SELECT t.id FROM threads t
-          WHERE t.search_filter = old.search_filter
-            AND (t.search_query = old.search_query
-              OR (t.search_query = '' AND t.name = old.search_query))
-          ORDER BY t.rowid LIMIT 1),
-        old.search_query, old.search_filter, old.post_key, old.url, old.text, old.found_at
-      FROM posts_before_threads old
-      ORDER BY old.id;
-      DROP TABLE posts_before_threads;
-    `)
-  }
-
-  // Version 4: threads have a time range, and posts a publish date.
-  const hasColumn = (table: string, column: string) =>
-    (database.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === column)
-  if (!hasColumn('threads', 'search_period')) {
-    database.exec(
-      `ALTER TABLE threads ADD COLUMN search_period TEXT NOT NULL DEFAULT '${TimeRange.ThreeDays}'`
-    )
-  }
-  if (!hasColumn('posts', 'published_at')) {
-    database.exec('ALTER TABLE posts ADD COLUMN published_at TEXT')
-  }
 
   database.pragma(`user_version = ${SCHEMA_VERSION}`)
 }
 
-interface ThreadRow {
+interface SearchRow {
   id: string
   name: string
   search_query: string
-  search_filter: ThreadFilters['filter']
-  search_period: ThreadFilters['period']
+  search_filter: SearchSettings['filter']
+  search_period: SearchSettings['period']
+  preference: string
 }
 
-function toThreadRecord(row: ThreadRow): ThreadRecord {
+const SEARCH_COLUMNS = 'id, name, search_query, search_filter, search_period, preference'
+
+function toSearchRecord(row: SearchRow): SearchRecord {
   return {
     id: row.id,
     name: row.name,
-    filters: { query: row.search_query, filter: row.search_filter, period: row.search_period }
+    filters: {
+      query: row.search_query,
+      filter: row.search_filter,
+      period: row.search_period,
+      preference: row.preference
+    }
   }
 }
 
-/** Returns every thread, oldest first. */
-export function listThreads(): ThreadRecord[] {
+/** Returns every search, oldest first. */
+export function listSearches(): SearchRecord[] {
   const rows = getDatabase()
-    .prepare('SELECT id, name, search_query, search_filter, search_period FROM threads ORDER BY rowid')
-    .all() as ThreadRow[]
-  return rows.map(toThreadRecord)
+    .prepare(`SELECT ${SEARCH_COLUMNS} FROM searches ORDER BY rowid`)
+    .all() as SearchRow[]
+  return rows.map(toSearchRecord)
 }
 
 /**
- * Creates a thread with these filters. If a thread with this name already
+ * Creates a search with these filters. If a search with this name already
  * exists, ignoring case, returns that one unchanged instead.
  */
-export function createThread(name: string, filters: ThreadFilters): ThreadRecord {
+export function createSearch(name: string, filters: SearchSettings): SearchRecord {
   const database = getDatabase()
   database
     .prepare(
-      `INSERT INTO threads (id, name, search_query, search_filter, search_period)
-       VALUES (?, ?, ?, ?, ?)
+      `INSERT INTO searches (${SEARCH_COLUMNS})
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT (name) DO NOTHING`
     )
-    .run(randomUUID(), name, filters.query, filters.filter, filters.period)
+    .run(randomUUID(), name, filters.query, filters.filter, filters.period, filters.preference)
   const row = database
-    .prepare('SELECT id, name, search_query, search_filter, search_period FROM threads WHERE name = ?')
-    .get(name) as ThreadRow
-  return toThreadRecord(row)
+    .prepare(`SELECT ${SEARCH_COLUMNS} FROM searches WHERE name = ?`)
+    .get(name) as SearchRow
+  return toSearchRecord(row)
 }
 
-/** Returns the thread with this ID, or undefined when there's none. */
-export function getThread(id: string): ThreadRecord | undefined {
+/** Returns the search with this ID, or undefined when there's none. */
+export function getSearch(id: string): SearchRecord | undefined {
   const row = getDatabase()
-    .prepare('SELECT id, name, search_query, search_filter, search_period FROM threads WHERE id = ?')
-    .get(id) as ThreadRow | undefined
-  return row && toThreadRecord(row)
+    .prepare(`SELECT ${SEARCH_COLUMNS} FROM searches WHERE id = ?`)
+    .get(id) as SearchRow | undefined
+  return row && toSearchRecord(row)
 }
 
 /**
- * Deletes a thread and, through the foreign key, all its posts.
+ * Deletes a search and, through the foreign key, all its posts.
  *
- * @returns Whether the thread existed.
+ * @returns Whether the search existed.
  */
-export function deleteThread(id: string): boolean {
-  return getDatabase().prepare('DELETE FROM threads WHERE id = ?').run(id).changes > 0
+export function deleteSearch(id: string): boolean {
+  return getDatabase().prepare('DELETE FROM searches WHERE id = ?').run(id).changes > 0
 }
 
-/** Saves a thread's filters. Does nothing if the thread doesn't exist. */
-export function updateThreadFilters(id: string, filters: ThreadFilters): void {
+/** Saves a search's filters. Does nothing if the search doesn't exist. */
+export function updateSearchSettings(id: string, filters: SearchSettings): void {
   getDatabase()
     .prepare(
-      'UPDATE threads SET search_query = ?, search_filter = ?, search_period = ? WHERE id = ?'
+      `UPDATE searches
+       SET search_query = ?, search_filter = ?, search_period = ?, preference = ?
+       WHERE id = ?`
     )
-    .run(filters.query, filters.filter, filters.period, id)
+    .run(filters.query, filters.filter, filters.period, filters.preference, id)
 }
 
-/** Returns a thread's saved posts, in the order they were found. */
-export function listPosts(threadId: string): SearchResult[] {
-  return getDatabase()
-    .prepare(
-      `SELECT post_key AS id, text, url, published_at AS publishedAt
-       FROM posts WHERE thread_id = ? ORDER BY posts.id`
-    )
-    .all(threadId) as SearchResult[]
+/** Turns a stored post into the shape the window shows. */
+export function toSearchResult(row: PostRow): SearchResult {
+  return {
+    id: row.post_key,
+    text: row.text,
+    url: row.url,
+    publishedAt: row.published_at,
+    match:
+      row.match === null || row.match_preference === null
+        ? null
+        : { matches: row.match === 1, preference: row.match_preference, reason: row.match_reason ?? '' }
+  }
+}
+
+/** Returns a search's saved posts, in the order they were found. */
+export function listPosts(searchId: string): SearchResult[] {
+  const rows = getDatabase()
+    .prepare('SELECT * FROM posts WHERE search_id = ? ORDER BY posts.id')
+    .all(searchId) as PostRow[]
+  return rows.map(toSearchResult)
 }
 
 /**
- * Saves posts a thread's crawl found, with the query and filter it used.
- * Posts the thread already has are skipped.
+ * Saves posts a search's crawl found, with the query and filter it used.
+ * Posts the search already has are skipped.
  *
  * @returns The posts that were new.
  */
 export function savePosts(
-  threadId: string,
+  searchId: string,
   query: string,
   filter: SearchFilter,
   posts: SearchResult[]
@@ -200,22 +195,40 @@ export function savePosts(
   const database = getDatabase()
   const insert = database.prepare(`
     INSERT OR IGNORE INTO posts
-      (thread_id, search_query, search_filter, post_key, url, text, published_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+      (search_id, search_query, search_filter, post_key, url, text, published_at,
+       match, match_preference, match_reason)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   const insertAll = database.transaction((items: SearchResult[]) =>
     items.filter(
-      (post) => insert.run(threadId, query, filter, post.id, post.url, post.text, post.publishedAt)
-          .changes > 0
+      ({ id, url, text, publishedAt, match }) =>
+        insert.run(
+          searchId,
+          query,
+          filter,
+          id,
+          url,
+          text,
+          publishedAt,
+          match ? (match.matches ? 1 : 0) : null,
+          match?.preference ?? null,
+          match?.reason ?? null
+        ).changes > 0
     )
   )
   return insertAll(posts)
 }
 
+/** Returns the posts the search hasn't saved yet. */
+export function filterUnsavedPosts(searchId: string, posts: SearchResult[]): SearchResult[] {
+  const exists = getDatabase().prepare('SELECT 1 FROM posts WHERE search_id = ? AND post_key = ?')
+  return posts.filter((post) => !exists.get(searchId, post.id))
+}
+
 /** A post as the database stores it. */
 export interface PostRow {
   id: number
-  thread_id: string | null
+  search_id: string
   search_query: string
   search_filter: string
   post_key: string
@@ -223,19 +236,22 @@ export interface PostRow {
   text: string
   published_at: string | null
   found_at: string
+  match: number | null
+  match_preference: string | null
+  match_reason: string | null
 }
 
 /**
- * Deletes one of a thread's posts.
+ * Deletes one of a search's posts.
  *
  * @returns The deleted row, to pass to `restorePost`, or undefined when the
- *   thread has no such post.
+ *   search has no such post.
  */
-export function deletePost(threadId: string, postKey: string): PostRow | undefined {
+export function deletePost(searchId: string, postKey: string): PostRow | undefined {
   const database = getDatabase()
   const row = database
-    .prepare('SELECT * FROM posts WHERE thread_id = ? AND post_key = ?')
-    .get(threadId, postKey) as PostRow | undefined
+    .prepare('SELECT * FROM posts WHERE search_id = ? AND post_key = ?')
+    .get(searchId, postKey) as PostRow | undefined
   if (row) database.prepare('DELETE FROM posts WHERE id = ?').run(row.id)
   return row
 }
@@ -244,34 +260,39 @@ export function deletePost(threadId: string, postKey: string): PostRow | undefin
  * Puts a deleted post back, with its original ID when that's still free, so it
  * returns to its place in the list.
  *
- * @returns Whether the post was restored. It isn't when its thread is gone or
+ * @returns Whether the post was restored. It isn't when its search is gone or
  *   a crawl has saved the post again since.
  */
 export function restorePost(row: PostRow): boolean {
   const database = getDatabase()
   const columns =
-    'thread_id, search_query, search_filter, post_key, url, text, published_at, found_at'
+    'search_id, search_query, search_filter, post_key, url, text, published_at, found_at, ' +
+    'match, match_preference, match_reason'
   const values = [
-    row.thread_id,
+    row.search_id,
     row.search_query,
     row.search_filter,
     row.post_key,
     row.url,
     row.text,
     row.published_at,
-    row.found_at
+    row.found_at,
+    row.match,
+    row.match_preference,
+    row.match_reason
   ]
+  const placeholders = values.map(() => '?').join(', ')
   try {
     const withId = database
-      .prepare(`INSERT OR IGNORE INTO posts (id, ${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .prepare(`INSERT OR IGNORE INTO posts (id, ${columns}) VALUES (?, ${placeholders})`)
       .run(row.id, ...values)
     if (withId.changes > 0) return true
     const withoutId = database
-      .prepare(`INSERT OR IGNORE INTO posts (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .prepare(`INSERT OR IGNORE INTO posts (${columns}) VALUES (${placeholders})`)
       .run(...values)
     return withoutId.changes > 0
   } catch {
-    // The thread was deleted, so the foreign key rejects the post.
+    // The search was deleted, so the foreign key rejects the post.
     return false
   }
 }

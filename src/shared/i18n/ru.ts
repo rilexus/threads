@@ -12,13 +12,14 @@ const posts = (count: number): string =>
 /** The Russian messages. Addresses the reader formally, with "вы". */
 export const ru: Messages = {
   sidebar: {
-    title: 'Threads',
-    newThread: 'Новый поиск',
+    title: 'Поиски',
+    newSearch: 'Новый поиск',
     play: (name) => `Искать «${name}» в Threads`,
     stop: (name) => `Остановить поиск «${name}»`,
     delete: (name) => `Удалить «${name}»`,
     show: 'Показать боковую панель',
     hide: 'Скрыть боковую панель',
+    resize: 'Изменить ширину боковой панели',
     settings: 'Настройки',
   },
   settings: {
@@ -44,14 +45,14 @@ export const ru: Messages = {
   },
   searchDialog: {
     title: 'Новый поиск',
-    threadLabel: 'Тред',
+    nameLabel: 'Название',
     placeholder: 'Например, electron',
     cancel: 'Отмена',
     add: 'Добавить',
   },
   deleteDialog: {
     title: (name) => `Удалить «${name}»?`,
-    message: 'Тред и все сохранённые в нём посты будут удалены. Это действие нельзя отменить.',
+    message: 'Поиск и все его сохранённые посты будут удалены. Это действие нельзя отменить.',
     cancel: 'Отмена',
     confirm: 'Удалить',
   },
@@ -59,7 +60,8 @@ export const ru: Messages = {
     title: 'Фильтры',
     show: 'Показать фильтры',
     hide: 'Скрыть фильтры',
-    noThread: 'Выберите тред, чтобы настроить его фильтры.',
+    resize: 'Изменить ширину панели фильтров',
+    noSearch: 'Выберите поиск, чтобы настроить его фильтры.',
     query: 'Поисковый запрос',
     filter: 'Фильтр',
     top: 'Популярное',
@@ -70,13 +72,17 @@ export const ru: Messages = {
     threeDays: '3 дня',
     week: '7 дней',
     month: '1 месяц',
+    allTime: 'Все',
+    preference: 'Предпочтения',
+    preferencePlaceholder: 'Например: практические советы по TypeScript, без вакансий',
+    preferenceHint: 'Опишите, какие публикации вы хотите видеть. ИИ сравнивает с этим описанием каждую публикацию.',
   },
   results: {
-    noThread: 'Выберите тред и нажмите кнопку запуска, чтобы собрать посты из Threads.',
+    noSearch: 'Выберите поиск и нажмите кнопку запуска, чтобы собрать посты из Threads.',
     waiting: (name) => `Ожидание постов для «${name}»…`,
     loading: (name) => `Загрузка постов для «${name}»…`,
     empty: (name) =>
-      `В треде «${name}» пока нет постов. Нажмите кнопку запуска, чтобы собрать посты из Threads.`,
+      `У поиска «${name}» пока нет постов. Нажмите кнопку запуска, чтобы собрать посты из Threads.`,
     count: posts,
     crawling: (count) => `${posts(count)}. Сбор продолжается: нажмите «Стоп», чтобы завершить.`,
     listLabel: (name) => `Посты для ${name}`,
@@ -85,7 +91,7 @@ export const ru: Messages = {
     // "Скрыто старых постов: N" avoids agreeing the words with the number.
     hidden: (count) => `Скрыто старых постов: ${count}`,
     noneInRange: (name) =>
-      `В треде «${name}» нет постов за этот период. Выберите период подлиннее, чтобы увидеть более старые.`,
+      `У поиска «${name}» нет постов за этот период. Выберите период подлиннее, чтобы увидеть более старые.`,
     deletePost: 'Удалить пост',
     postDeleted: 'Пост удалён.',
     undo: 'Отменить',
@@ -96,15 +102,15 @@ export const ru: Messages = {
     // "Найдено постов: N" avoids agreeing the verb with the number.
     crawlStopped: (query, found, saved) =>
       `Сбор по запросу «${query}» остановлен. Найдено постов: ${found}, из них новых и сохранённых: ${saved}.`,
-    loadThreadsFailed: (reason) => `Не удалось загрузить треды: ${reason}`,
-    saveThreadFailed: (reason) => `Не удалось сохранить тред: ${reason}`,
+    loadSearchesFailed: (reason) => `Не удалось загрузить поиски: ${reason}`,
+    saveSearchFailed: (reason) => `Не удалось сохранить поиск: ${reason}`,
     saveFiltersFailed: (reason) => `Не удалось сохранить фильтры: ${reason}`,
-    loadPostsFailed: (reason) => `Не удалось загрузить посты треда: ${reason}`,
+    loadPostsFailed: (reason) => `Не удалось загрузить посты поиска: ${reason}`,
     deletePostFailed: (reason) => `Не удалось удалить пост: ${reason}`,
-    threadDeleted: (name) => `Тред «${name}» удалён.`,
-    deleteThreadFailed: (reason) => `Не удалось удалить тред: ${reason}`,
+    searchDeleted: (name) => `Поиск «${name}» удалён.`,
+    deleteSearchFailed: (reason) => `Не удалось удалить поиск: ${reason}`,
     restorePostFailed:
-      'Не удалось восстановить пост. Возможно, его тред удалён или сбор сохранил пост заново.',
+      'Не удалось восстановить пост. Возможно, его поиск удалён или сбор сохранил пост заново.',
   },
   errors: {
     chromeNotFound:
@@ -112,7 +118,7 @@ export const ru: Messages = {
     chromeLaunchFailed: 'Не удалось запустить Chrome. Повторите попытку.',
     chromeConnectFailed: (port) =>
       `Не удалось подключиться к Chrome через порт ${port}. Закройте окно Chrome, открытое приложением, и повторите попытку.`,
-    threadMissing: 'Этот тред больше не существует.',
+    searchMissing: 'Этот поиск больше не существует.',
     tabClosed: 'Вкладка поиска закрыта, поэтому сбор завершён.',
     tabClosedBeforeResults: 'Вкладка поиска закрыта до загрузки результатов.',
   },

@@ -7,7 +7,8 @@ import {
   type TimeRange
 } from '../shared/search'
 import { chromeProfileDir, launchChrome } from './chrome-launcher'
-import { savePosts } from './db'
+import { classifyPosts } from './classify'
+import { filterUnsavedPosts, savePosts } from './db'
 import { t } from './language'
 import Browser from './lib/browser.js'
 import type Page from './lib/page.js'
@@ -80,8 +81,8 @@ function localizeConnectError(error: unknown): unknown {
   })
 }
 
-// Crawls in progress, by thread ID, so `stopSearch` can cancel them.
-const searches = new Map<string, AbortController>()
+// Crawls in progress, by search ID, so `stopSearch` can cancel them.
+const crawls = new Map<string, AbortController>()
 
 /** Rejects with SEARCH_STOPPED as soon as `signal` aborts, or settles with `promise`. */
 function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -170,7 +171,7 @@ function readResults(page: Page): Promise<SearchResult[]> {
   ).then((results) =>
     results.map(({ text, url, publishedAt }) => {
       // The page is untrusted, so check what it returned.
-      const safeUrl = isThreadsUrl(url) ? url : null
+      const safeUrl = isSearchesUrl(url) ? url : null
       const safeText = String(text ?? '')
       return {
         id: safeUrl ?? `text:${safeText}`,
@@ -190,7 +191,7 @@ function toIsoDate(value: unknown): string | null {
 }
 
 // The page is untrusted, so keep only links to posts on Threads.
-function isThreadsUrl(url: string | null): url is string {
+function isSearchesUrl(url: string | null): url is string {
   if (!url) return false
   try {
     return new URL(url).origin === THREADS_URL
@@ -208,16 +209,16 @@ export async function openThreadsInChrome(): Promise<void> {
  * Crawls a Threads search in a new tab of the Chrome window you have open.
  *
  * Once the first results load, it keeps reading the posts on the page, saves
- * the ones published within `period` that are new to the thread, passes those to `onPosts`, and scrolls for more,
+ * the ones published within `period` that are new to the search, passes those to `onPosts`, and scrolls for more,
  * with pauses in between. It doesn't stop on its own: call `stopSearch` with
- * the same `threadId`. Starting a crawl for a thread whose crawl is running
+ * the same `searchId`. Starting a crawl for a search whose crawl is running
  * stops the earlier one. The tab stays open.
  *
  * @returns What the crawl found and saved, once it's stopped.
  * @throws If the tab can't open, or is closed during the crawl.
  */
 export async function crawlThreadsInChrome(
-  threadId: string,
+  searchId: string,
   query: string,
   filter: SearchFilter,
   period: TimeRange,
@@ -227,9 +228,9 @@ export async function crawlThreadsInChrome(
   url.searchParams.set('q', query)
   url.searchParams.set('filter', filter)
 
-  searches.get(threadId)?.abort()
+  crawls.get(searchId)?.abort()
   const controller = new AbortController()
-  searches.set(threadId, controller)
+  crawls.set(searchId, controller)
   const { signal } = controller
 
   // Posts read during this crawl, by ID, so each is checked once.
@@ -246,11 +247,19 @@ export async function crawlThreadsInChrome(
         const results = await abortable(readResults(page), signal)
         const fresh = results.filter((post) => !seen.has(post.id))
         for (const post of fresh) seen.add(post.id)
-        // Only posts published within the thread's time range count.
+        // Only posts published within the search's time range count.
         const recent = fresh.filter((post) => isWithinTimeRange(post.publishedAt, period))
         if (recent.length > 0) {
           found += recent.length
-          const added = savePosts(threadId, query, filter, recent)
+          // Classify only posts the search doesn't have, then save and send
+          // the ones that fit its preference. Posts that don't fit are dropped.
+          const unsaved = filterUnsavedPosts(searchId, recent)
+          const classified = await classifyPosts(searchId, unsaved, signal)
+          // Stopped mid-batch: save nothing, since some posts weren't
+          // classified. The next crawl finds them again.
+          signal.throwIfAborted()
+          const kept = classified.filter((post) => post.match?.matches !== false)
+          const added = savePosts(searchId, query, filter, kept)
           saved += added.length
           if (added.length > 0) onPosts(added)
         }
@@ -272,18 +281,18 @@ export async function crawlThreadsInChrome(
     if (signal.aborted) return { found, saved }
     throw error
   } finally {
-    if (searches.get(threadId) === controller) searches.delete(threadId)
+    if (crawls.get(searchId) === controller) crawls.delete(searchId)
   }
 }
 
-/** Stops the thread's crawl, if one is running. */
-export function stopSearch(threadId: string): void {
-  searches.get(threadId)?.abort()
+/** Stops the search's crawl, if one is running. */
+export function stopSearch(searchId: string): void {
+  crawls.get(searchId)?.abort()
 }
 
 /** Stops every crawl and disconnects from Chrome. Chrome and its tabs stay open. */
 export async function disconnectChrome(): Promise<void> {
-  for (const controller of searches.values()) controller.abort()
+  for (const controller of crawls.values()) controller.abort()
   const pending = connecting
   connecting = undefined
   const browser = await pending?.catch(() => undefined)

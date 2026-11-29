@@ -9,17 +9,18 @@ import {
 import { isAppearance } from '../shared/appearance'
 import { isLanguage } from '../shared/i18n'
 import { isSearchFilter, isTimeRange, SearchFilter, TimeRange } from '../shared/search'
-import { isThreadFilters, MAX_THREAD_NAME_LENGTH } from '../shared/threads'
+import { isSearchSettings, MAX_SEARCH_NAME_LENGTH } from '../shared/searches'
 import { randomUUID } from 'node:crypto'
 import {
-  createThread,
+  createSearch,
   deletePost,
-  deleteThread,
-  getThread,
+  deleteSearch,
+  getSearch,
   listPosts,
-  listThreads,
+  listSearches,
   restorePost,
-  updateThreadFilters,
+  toSearchResult,
+  updateSearchSettings,
   type PostRow
 } from './db'
 import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from './chrome'
@@ -65,29 +66,29 @@ export function registerIpcHandlers(): void {
 
   handle(InvokeChannel.BrowserOpenThreads, () => openThreadsInChrome())
 
-  handle(InvokeChannel.BrowserSearchThreads, (event, threadId, query, filter, period) => {
-    if (typeof threadId !== 'string') throw new TypeError('Thread ID must be a string')
-    // Posts are saved under the thread, so it must exist.
-    if (!getThread(threadId)) throw new Error(t().errors.threadMissing)
+  handle(InvokeChannel.BrowserSearchThreads, (event, searchId, query, filter, period) => {
+    if (typeof searchId !== 'string') throw new TypeError('Search ID must be a string')
+    // Posts are saved under the search, so it must exist.
+    if (!getSearch(searchId)) throw new Error(t().errors.searchMissing)
     if (typeof query !== 'string' || !query.trim()) {
       throw new TypeError('Search query must be a non-empty string')
     }
     if (!isSearchFilter(filter)) throw new TypeError(`Unknown search filter: ${String(filter)}`)
     if (!isTimeRange(period)) throw new TypeError(`Unknown time range: ${String(period)}`)
     // Send new posts to the window that started the crawl, while it's open.
-    return crawlThreadsInChrome(threadId, query.trim(), filter, period, (posts) => {
+    return crawlThreadsInChrome(searchId, query.trim(), filter, period, (posts) => {
       if (!event.sender.isDestroyed()) {
-        event.sender.send(EventChannel.SearchPostsFound, { threadId, posts })
+        event.sender.send(EventChannel.SearchPostsFound, { searchId, posts })
       }
     })
   })
 
-  handle(InvokeChannel.BrowserStopSearch, (_event, threadId) => {
-    if (typeof threadId !== 'string') throw new TypeError('Thread ID must be a string')
-    stopSearch(threadId)
+  handle(InvokeChannel.BrowserStopSearch, (_event, searchId) => {
+    if (typeof searchId !== 'string') throw new TypeError('Search ID must be a string')
+    stopSearch(searchId)
   })
 
-  handle(InvokeChannel.ThreadsList, () => listThreads())
+  handle(InvokeChannel.SearchesList, () => listSearches())
 
   handle(InvokeChannel.SettingsGetLanguage, () => getLanguageState())
 
@@ -110,25 +111,26 @@ export function registerIpcHandlers(): void {
     return setAppearance(appearance)
   })
 
-  handle(InvokeChannel.ThreadsCreate, (_event, name) => {
+  handle(InvokeChannel.SearchesCreate, (_event, name) => {
     const trimmed = typeof name === 'string' ? name.trim() : ''
-    if (!trimmed || trimmed.length > MAX_THREAD_NAME_LENGTH) {
+    if (!trimmed || trimmed.length > MAX_SEARCH_NAME_LENGTH) {
       throw new TypeError(
-        `Thread name must be 1 to ${MAX_THREAD_NAME_LENGTH} characters long`
+        `Search name must be 1 to ${MAX_SEARCH_NAME_LENGTH} characters long`
       )
     }
-    return createThread(trimmed, {
+    return createSearch(trimmed, {
       query: '',
       filter: SearchFilter.Top,
-      period: TimeRange.ThreeDays
+      period: TimeRange.ThreeDays,
+      preference: ''
     })
   })
 
-  handle(InvokeChannel.PostsDelete, (_event, threadId, postId) => {
-    if (typeof threadId !== 'string' || typeof postId !== 'string') {
-      throw new TypeError('Thread ID and post ID must be strings')
+  handle(InvokeChannel.PostsDelete, (_event, searchId, postId) => {
+    if (typeof searchId !== 'string' || typeof postId !== 'string') {
+      throw new TypeError('Search ID and post ID must be strings')
     }
-    const row = deletePost(threadId, postId)
+    const row = deletePost(searchId, postId)
     if (!row) return null
     const token = randomUUID()
     deletedPosts.set(token, row)
@@ -140,31 +142,30 @@ export function registerIpcHandlers(): void {
     const row = deletedPosts.get(token)
     if (!row) return null
     deletedPosts.delete(token)
-    return restorePost(row)
-      ? { id: row.post_key, text: row.text, url: row.url, publishedAt: row.published_at }
-      : null
+    return restorePost(row) ? toSearchResult(row) : null
   })
 
-  handle(InvokeChannel.ThreadsDelete, (_event, threadId) => {
-    if (typeof threadId !== 'string') throw new TypeError('Thread ID must be a string')
+  handle(InvokeChannel.SearchesDelete, (_event, searchId) => {
+    if (typeof searchId !== 'string') throw new TypeError('Search ID must be a string')
     // Both run before the crawl's next step, so it can't save posts for the
-    // deleted thread.
-    stopSearch(threadId)
-    deleteThread(threadId)
+    // deleted search.
+    stopSearch(searchId)
+    deleteSearch(searchId)
   })
 
-  handle(InvokeChannel.ThreadsListPosts, (_event, threadId) => {
-    if (typeof threadId !== 'string') throw new TypeError('Thread ID must be a string')
-    return listPosts(threadId)
+  handle(InvokeChannel.SearchesListPosts, (_event, searchId) => {
+    if (typeof searchId !== 'string') throw new TypeError('Search ID must be a string')
+    return listPosts(searchId)
   })
 
-  handle(InvokeChannel.ThreadsUpdateFilters, (_event, id, filters) => {
-    if (typeof id !== 'string') throw new TypeError('Thread ID must be a string')
-    if (!isThreadFilters(filters)) throw new TypeError('Invalid thread filters')
-    updateThreadFilters(id, {
+  handle(InvokeChannel.SearchesUpdateSettings, (_event, id, filters) => {
+    if (typeof id !== 'string') throw new TypeError('Search ID must be a string')
+    if (!isSearchSettings(filters)) throw new TypeError('Invalid search filters')
+    updateSearchSettings(id, {
       query: filters.query,
       filter: filters.filter,
-      period: filters.period
+      period: filters.period,
+      preference: filters.preference
     })
   })
 }

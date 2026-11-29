@@ -1,34 +1,38 @@
-import { useId, type ReactNode, type Ref } from "react";
+import { useId, useState, type ReactNode, type Ref } from "react";
 import styled, { css } from "styled-components";
+import { useStoredNumber } from "../hooks/useStoredNumber";
 import { PanelToggle } from "./PanelToggle";
+import { ResizeHandle } from "./ResizeHandle";
+
+// The sidebar's width range, in pixels. Every sidebar shares one width.
+const DEFAULT_WIDTH = 240;
+const MIN_WIDTH = 180;
+const MAX_WIDTH = 480;
 
 // A plain container, not an <aside>: the column is the page's navigation, and
 // its <nav> is the landmark screen readers list.
-const Aside = styled.div<{ $collapsed: boolean }>`
+const Aside = styled.div<{ $collapsed: boolean; $resizing: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(4)};
-  width: 240px;
   flex-shrink: 0;
+  /* Keep room for the posts when the window is narrow. */
+  max-width: 35vw;
   height: 100%;
   overflow-y: auto;
   padding: ${({ theme }) => theme.space(4)};
   border-right: 1px solid ${({ theme }) => theme.colors.border};
   background: ${({ theme }) => theme.colors.surface};
-  transition: width 150ms ease;
+  /* The width follows the pointer while it's dragged. */
+  transition: ${({ $resizing }) => ($resizing ? "none" : "width 150ms ease")};
 
-  /* Give the content more room in narrow windows. */
-  @media (max-width: 900px) {
-    width: 200px;
-  }
-
-  /* Collapsed, only the toggle stays, in a narrow strip. The extra "&"s
-     outrank the narrow-window width above. */
+  /* Collapsed, only the toggle stays, in a narrow strip. The extra "&"s and
+     !important outrank the inline width. */
   ${({ $collapsed }) =>
     $collapsed &&
     css`
       &&& {
-        width: 44px;
+        width: 44px !important;
         padding: 8px;
         align-items: center;
         overflow: hidden;
@@ -354,9 +358,14 @@ interface SidebarProps {
   /** What the toggle does in each state, for screen readers and the tooltip. */
   showLabel: string;
   hideLabel: string;
+  /** Names the divider that resizes the sidebar, for screen readers. */
+  resizeLabel: string;
 }
 
-/** A column on the left edge of the window for top-level navigation. */
+/**
+ * A column on the left edge of the window for top-level navigation. Drag its
+ * right edge to resize it. The width is remembered.
+ */
 export function Sidebar({
   title,
   dimmed = false,
@@ -368,39 +377,65 @@ export function Sidebar({
   onToggle,
   showLabel,
   hideLabel,
+  resizeLabel,
 }: SidebarProps) {
   const id = useId();
+  const [width, setWidth] = useStoredNumber("sidebarWidth", DEFAULT_WIDTH);
+  const [resizing, setResizing] = useState(false);
+  const clampedWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width));
 
   // The toggle comes first in both states, so it keeps keyboard focus when
   // the sidebar collapses or expands.
   return (
-    <Aside id={id} $collapsed={collapsed} data-inactive={dimmed || undefined}>
-      <Header>
-        <PanelToggle
-          side="left"
-          collapsed={collapsed}
-          onToggle={onToggle}
-          controls={id}
-          showLabel={showLabel}
-          hideLabel={hideLabel}
-        />
+    <>
+      <Aside
+        id={id}
+        $collapsed={collapsed}
+        $resizing={resizing}
+        style={{ width: clampedWidth }}
+        data-inactive={dimmed || undefined}
+      >
+        <Header>
+          <PanelToggle
+            side="left"
+            collapsed={collapsed}
+            onToggle={onToggle}
+            controls={id}
+            showLabel={showLabel}
+            hideLabel={hideLabel}
+          />
+          {!collapsed && (
+            <>
+              <Title $dimmed={dimmed}>{title}</Title>
+              {onAdd && (
+                <AddButton type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}>
+                  <PlusIcon />
+                </AddButton>
+              )}
+            </>
+          )}
+        </Header>
         {!collapsed && (
           <>
-            <Title $dimmed={dimmed}>{title}</Title>
-            {onAdd && (
-              <AddButton type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}>
-                <PlusIcon />
-              </AddButton>
-            )}
+            <Nav aria-label={title}>{children}</Nav>
+            {footer}
           </>
         )}
-      </Header>
+      </Aside>
       {!collapsed && (
-        <>
-          <Nav aria-label={title}>{children}</Nav>
-          {footer}
-        </>
+        <ResizeHandle
+          side="left"
+          width={clampedWidth}
+          min={MIN_WIDTH}
+          max={MAX_WIDTH}
+          defaultWidth={DEFAULT_WIDTH}
+          onResize={setWidth}
+          dragging={resizing}
+          onDraggingChange={setResizing}
+          label={resizeLabel}
+          controls={id}
+        />
       )}
-    </Aside>
+    </>
   );
 }

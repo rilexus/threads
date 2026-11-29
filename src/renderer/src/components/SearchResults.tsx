@@ -105,20 +105,20 @@ const Message = styled.p`
 `;
 
 interface SearchResultsProps {
-  /** The selected thread's name, or null when no thread is selected. */
-  threadName: string | null;
-  /** The thread's saved posts, or null while they load. */
+  /** The selected search's name, or null when no search is selected. */
+  searchName: string | null;
+  /** The search's saved posts, or null while they load. */
   results: SearchResult[] | null;
-  /** Whether the thread's crawl is running. */
+  /** Whether the search's crawl is running. */
   crawling: boolean;
-  /** How many saved posts the thread's time range hides. */
+  /** How many saved posts the search's time range hides. */
   hiddenCount: number;
   onDelete: (post: SearchResult) => void;
 }
 
-/** Shows the posts found for the selected thread, or what to do to find some. */
+/** Shows the posts found for the selected search, or what to do to find some. */
 export function SearchResults({
-  threadName,
+  searchName,
   results,
   crawling,
   hiddenCount,
@@ -140,20 +140,20 @@ export function SearchResults({
     if (fromKeyboard) requestAnimationFrame(() => neighbor?.focus());
   }
 
-  if (threadName === null) {
-    return <Message>{t.results.noThread}</Message>;
+  if (searchName === null) {
+    return <Message>{t.results.noSearch}</Message>;
   }
   if (!results?.length) {
     if (crawling) {
-      return <Message aria-busy="true">{t.results.waiting(threadName)}</Message>;
+      return <Message aria-busy="true">{t.results.waiting(searchName)}</Message>;
     }
     if (results === null) {
-      return <Message aria-busy="true">{t.results.loading(threadName)}</Message>;
+      return <Message aria-busy="true">{t.results.loading(searchName)}</Message>;
     }
     if (hiddenCount > 0) {
-      return <Message>{t.results.noneInRange(threadName)}</Message>;
+      return <Message>{t.results.noneInRange(searchName)}</Message>;
     }
-    return <Message>{t.results.empty(threadName)}</Message>;
+    return <Message>{t.results.empty(searchName)}</Message>;
   }
 
   return (
@@ -162,8 +162,7 @@ export function SearchResults({
       <Header>
         {crawling ? t.results.crawling(results.length) : t.results.count(results.length)}
       </Header>
-      {hiddenCount > 0 && <Header>{t.results.hidden(hiddenCount)}</Header>}
-      <List aria-label={t.results.listLabel(threadName)} aria-busy={crawling}>
+      {hiddenCount > 0 && <Header>{t.results.hidden(hiddenCount)}</Header>}      <List aria-label={t.results.listLabel(searchName)} aria-busy={crawling}>
         {results.map((result) => (
           <Card key={result.id}>
             {result.publishedAt && (

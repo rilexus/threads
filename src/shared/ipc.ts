@@ -10,7 +10,7 @@
 import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
 import type { Appearance } from './appearance'
 import type { Language, LanguageState } from './i18n'
-import type { ThreadFilters, ThreadRecord } from './threads'
+import type { SearchSettings, SearchRecord } from './searches'
 
 /** Requests the renderer sends to main. */
 export const InvokeChannel = {
@@ -19,11 +19,11 @@ export const InvokeChannel = {
   BrowserOpenThreads: 'browser:open-threads',
   BrowserSearchThreads: 'browser:search-threads',
   BrowserStopSearch: 'browser:stop-search',
-  ThreadsList: 'threads:list',
-  ThreadsCreate: 'threads:create',
-  ThreadsUpdateFilters: 'threads:update-filters',
-  ThreadsDelete: 'threads:delete',
-  ThreadsListPosts: 'threads:list-posts',
+  SearchesList: 'searches:list',
+  SearchesCreate: 'searches:create',
+  SearchesUpdateSettings: 'searches:update-settings',
+  SearchesDelete: 'searches:delete',
+  SearchesListPosts: 'searches:list-posts',
   PostsDelete: 'posts:delete',
   PostsRestore: 'posts:restore',
   SettingsGetLanguage: 'settings:get-language',
@@ -57,17 +57,17 @@ export interface InvokeContract {
   [InvokeChannel.WindowSetTitle]: { args: [title: string]; result: void }
   [InvokeChannel.BrowserOpenThreads]: { args: []; result: void }
   [InvokeChannel.BrowserSearchThreads]: {
-    args: [threadId: string, query: string, filter: SearchFilter, period: TimeRange]
+    args: [searchId: string, query: string, filter: SearchFilter, period: TimeRange]
     /** Resolves once the crawl is stopped. Posts arrive as SearchPostsFound events. */
     result: CrawlSummary
   }
-  [InvokeChannel.BrowserStopSearch]: { args: [threadId: string]; result: void }
-  [InvokeChannel.ThreadsList]: { args: []; result: ThreadRecord[] }
-  /** Returns the existing thread when one has this name, ignoring case. */
-  [InvokeChannel.ThreadsCreate]: { args: [name: string]; result: ThreadRecord }
-  /** Returns a token for PostsRestore, or null when the thread has no such post. */
+  [InvokeChannel.BrowserStopSearch]: { args: [searchId: string]; result: void }
+  [InvokeChannel.SearchesList]: { args: []; result: SearchRecord[] }
+  /** Returns the existing search when one has this name, ignoring case. */
+  [InvokeChannel.SearchesCreate]: { args: [name: string]; result: SearchRecord }
+  /** Returns a token for PostsRestore, or null when the search has no such post. */
   [InvokeChannel.PostsDelete]: {
-    args: [threadId: string, postId: string]
+    args: [searchId: string, postId: string]
     result: string | null
   }
   /** Returns the restored post, or null when it can't be restored. */
@@ -81,11 +81,11 @@ export interface InvokeContract {
   [InvokeChannel.SettingsGetAppearance]: { args: []; result: Appearance }
   /** Returns the saved appearance. */
   [InvokeChannel.SettingsSetAppearance]: { args: [appearance: Appearance]; result: Appearance }
-  /** Stops the thread's crawl, if one is running, and deletes it with its posts. */
-  [InvokeChannel.ThreadsDelete]: { args: [threadId: string]; result: void }
-  [InvokeChannel.ThreadsListPosts]: { args: [threadId: string]; result: SearchResult[] }
-  [InvokeChannel.ThreadsUpdateFilters]: {
-    args: [id: string, filters: ThreadFilters]
+  /** Stops the search's crawl, if one is running, and deletes it with its posts. */
+  [InvokeChannel.SearchesDelete]: { args: [searchId: string]; result: void }
+  [InvokeChannel.SearchesListPosts]: { args: [searchId: string]; result: SearchResult[] }
+  [InvokeChannel.SearchesUpdateSettings]: {
+    args: [id: string, filters: SearchSettings]
     result: void
   }
 }
