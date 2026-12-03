@@ -97,7 +97,8 @@ Run `npm run dist:mac`. electron-builder writes the disk image and the app bundl
 - The build is for Apple silicon only. To support Intel Macs, add `x64` to `build.mac.target.arch`.
 - The app isn't signed or notarized, so Gatekeeper blocks it on other Macs. To open it there,
   Control-click the app, and then choose **Open**. To sign it, you need a Developer ID
-  Application certificate from an Apple Developer account.
+  Application certificate from an Apple Developer account. Then remove `"identity": null` from
+  `build.mac` in `package.json`, so electron-builder looks for the certificate in your keychain.
 
 ## How it works
 
