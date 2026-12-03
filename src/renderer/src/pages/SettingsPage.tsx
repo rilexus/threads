@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import styled from "styled-components";
 import { Appearance } from "../../../shared/appearance";
-import { InvokeChannel, type AppInfo } from "../../../shared/ipc";
+import { InvokeChannel, MAX_LLM_KEY_LENGTH, type AppInfo } from "../../../shared/ipc";
 import { useI18n } from "../i18n";
 import { useStoredBoolean } from "../hooks/useStoredBoolean";
 import { useSidebarMenuToggle } from "../hooks/useSidebarMenuToggle";
 import { Button } from "../components/Button";
+import { TextField } from "../components/TextField";
 import { LanguagePicker } from "../components/LanguagePicker";
 import { SegmentedControl } from "../components/SegmentedControl";
 import { Sidebar, SidebarItem } from "../components/Sidebar";
@@ -119,6 +120,34 @@ const Stack = styled.div`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(1)};
+`;
+
+const KeyForm = styled.form`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space(2)};
+`;
+
+const Hint = styled.p`
+  margin: 0;
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
+const Actions = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: ${({ theme }) => theme.space(2)};
+`;
+
+// Confirms a saved or removed key. It stays in the page while empty so
+// screen readers announce new messages.
+const KeyStatus = styled.p`
+  flex: 1;
+  margin: 0;
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
 /** A card of related settings, with an optional heading above it. */
@@ -262,6 +291,10 @@ function GeneralSettings({ onError }: { onError: (message: string) => void }) {
         )}
       </SettingsGroup>
 
+      <SettingsGroup title={t.settings.ai}>
+        <LlmKeyField onError={onError} />
+      </SettingsGroup>
+
       <SettingsGroup title={t.settings.about}>
         <Stack>
           <AppName>{info?.name ?? t.sidebar.title}</AppName>
@@ -277,5 +310,78 @@ function GeneralSettings({ onError }: { onError: (message: string) => void }) {
         </Stack>
       </SettingsGroup>
     </>
+  );
+}
+
+/**
+ * The LLM API key. Unlike other settings, it saves on Save, not as you type.
+ * Main never sends the saved key back, so the field starts empty and its
+ * placeholder says whether a key is saved.
+ */
+function LlmKeyField({ onError }: { onError: (message: string) => void }) {
+  const { t } = useI18n();
+  const hintId = useId();
+  const [saved, setSaved] = useState(false);
+  const [draft, setDraft] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    window.api
+      .invoke(InvokeChannel.SettingsGetLlmKey)
+      .then((state) => setSaved(state.saved))
+      .catch(() => {});
+  }, []);
+
+  async function save(key: string | null) {
+    setBusy(true);
+    setStatus("");
+    onError("");
+    try {
+      const state = await window.api.invoke(InvokeChannel.SettingsSetLlmKey, key);
+      setSaved(state.saved);
+      setDraft("");
+      setStatus(key === null ? t.settings.keyRemoved : t.settings.keySaved);
+    } catch (error) {
+      onError(t.settings.saveFailed(error instanceof Error ? error.message : String(error)));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <KeyForm
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (draft.trim()) void save(draft.trim());
+      }}
+    >
+      <TextField
+        type="password"
+        label={t.settings.llmKey}
+        value={draft}
+        onChange={(value) => {
+          setDraft(value);
+          setStatus("");
+        }}
+        placeholder={saved ? t.settings.llmKeySavedPlaceholder : t.settings.llmKeyPlaceholder}
+        maxLength={MAX_LLM_KEY_LENGTH}
+        aria-describedby={hintId}
+      />
+      <Hint id={hintId}>{t.settings.llmKeyHint}</Hint>
+      <Actions>
+        <KeyStatus role="status" aria-live="polite">
+          {status}
+        </KeyStatus>
+        {saved && (
+          <Button type="button" disabled={busy} onClick={() => void save(null)}>
+            {t.settings.removeKey}
+          </Button>
+        )}
+        <Button type="submit" $primary disabled={busy || !draft.trim()}>
+          {t.settings.saveKey}
+        </Button>
+      </Actions>
+    </KeyForm>
   );
 }

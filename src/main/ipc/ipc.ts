@@ -2,14 +2,15 @@ import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import {
   EventChannel,
   InvokeChannel,
+  MAX_LLM_KEY_LENGTH,
   type EventPayload,
   type InvokeArgs,
   type InvokeResult
-} from '../shared/ipc'
-import { isAppearance } from '../shared/appearance'
-import { isLanguage } from '../shared/i18n'
-import { isSearchFilter, isTimeRange, SearchFilter, TimeRange } from '../shared/search'
-import { isSearchSettings, MAX_SEARCH_NAME_LENGTH } from '../shared/searches'
+} from '../../shared/ipc'
+import { isAppearance } from '../../shared/appearance'
+import { isLanguage } from '../../shared/i18n'
+import { isSearchFilter, isTimeRange, SearchFilter, TimeRange } from '../../shared/search'
+import { isSearchSettings, MAX_SEARCH_NAME_LENGTH } from '../../shared/searches'
 import { randomUUID } from 'node:crypto'
 import {
   createSearch,
@@ -22,11 +23,12 @@ import {
   toSearchResult,
   updateSearchSettings,
   type PostRow
-} from './db'
-import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from './chrome'
-import { getLanguageState, setLanguageSetting, t } from './language'
-import { getAppearance, setAppearance } from './appearance'
-import { buildAppMenu } from './menu'
+} from '../db'
+import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from '../chrome'
+import { getLanguageState, setLanguageSetting, t } from '../language'
+import { getAppearance, setAppearance } from '../appearance'
+import { getLlmKeyState, setLlmKey } from '../llmKey'
+import { buildAppMenu } from '../menu'
 
 type Handler<C extends InvokeChannel> = (
   event: IpcMainInvokeEvent,
@@ -109,6 +111,17 @@ export function registerIpcHandlers(): void {
       throw new TypeError(`Unknown appearance: ${String(appearance)}`)
     }
     return setAppearance(appearance)
+  })
+
+  handle(InvokeChannel.SettingsGetLlmKey, () => getLlmKeyState())
+
+  handle(InvokeChannel.SettingsSetLlmKey, (_event, key) => {
+    if (key === null) return setLlmKey(null)
+    const trimmed = typeof key === 'string' ? key.trim() : ''
+    if (!trimmed || trimmed.length > MAX_LLM_KEY_LENGTH) {
+      throw new TypeError(`API key must be 1 to ${MAX_LLM_KEY_LENGTH} characters long`)
+    }
+    return setLlmKey(trimmed)
   })
 
   handle(InvokeChannel.SearchesCreate, (_event, name) => {

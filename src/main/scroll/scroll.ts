@@ -1,4 +1,4 @@
-import type Page from './lib/page.js'
+import type Page from '../lib/page.js'
 
 /** A random number from `min` up to, but not including, `max`. */
 function random(min: number, max: number): number {

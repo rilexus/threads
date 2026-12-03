@@ -1,6 +1,6 @@
 import { BrowserWindow, nativeTheme } from 'electron'
-import { Appearance, isAppearance } from '../shared/appearance'
-import { getSetting, setSetting } from './db'
+import { Appearance, isAppearance } from '../../shared/appearance'
+import { getSetting, setSetting } from '../db'
 
 const SETTING_KEY = 'appearance'
 

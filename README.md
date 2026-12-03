@@ -85,6 +85,19 @@ The tab also shows the app's version and the Electron, Chromium, and Node.js ver
 | `npm run build` | Type-checks the code and builds the app into `out/`. |
 | `npm run preview` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the main, preload, and renderer code. |
+| `npm run dist:mac` | Builds the app and packages it as `dist/Threads-<version>-arm64.dmg`. |
+
+## Package for macOS
+
+Run `npm run dist:mac`. electron-builder writes the disk image and the app bundle,
+`dist/mac-arm64/Threads.app`, to `dist/`. Its settings are in the `build` field of `package.json`.
+
+- The package doesn't include `.env`. In the packaged app, enter the DeepSeek API key in
+  **Settings** instead.
+- The build is for Apple silicon only. To support Intel Macs, add `x64` to `build.mac.target.arch`.
+- The app isn't signed or notarized, so Gatekeeper blocks it on other Macs. To open it there,
+  Control-click the app, and then choose **Open**. To sign it, you need a Developer ID
+  Application certificate from an Apple Developer account.
 
 ## How it works
 
@@ -160,7 +173,7 @@ To add a request from the interface to the main process:
 
 1. In `src/shared/ipc.ts`, add the channel's name to `InvokeChannel`, and add its arguments and
    result to `InvokeContract`.
-1. In `src/main/ipc.ts`, register a handler with `handle()`. Check the arguments at runtime,
+1. In `src/main/ipc/ipc.ts`, register a handler with `handle()`. Check the arguments at runtime,
    because they come from the renderer.
 1. In the interface, call it with `window.api.invoke(InvokeChannel.YourChannel, ...args)`.
 
@@ -182,7 +195,7 @@ All interface text lives in `src/shared/i18n/`. To add a message:
 1. Add the German translation to `de.ts` and the Russian one to `ru.ts`. The type check fails if
    either is missing.
 1. In the renderer, read it with `const { t } = useI18n()`. In the main process, use `t()` from
-   `src/main/language.ts`.
+   `src/main/language/language.ts`.
 
 For a count, use `plural()` from `src/shared/i18n/plural.ts`. Russian needs the `one`, `few`, and
 `many` forms.

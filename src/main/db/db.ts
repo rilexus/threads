@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { app } from 'electron'
-import { TimeRange, type SearchFilter, type SearchResult } from '../shared/search'
-import type { SearchSettings, SearchRecord } from '../shared/searches'
+import { TimeRange, type SearchFilter, type SearchResult } from '../../shared/search'
+import type { SearchSettings, SearchRecord } from '../../shared/searches'
 
 let db: Database.Database | undefined
 

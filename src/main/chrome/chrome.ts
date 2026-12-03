@@ -5,14 +5,14 @@ import {
   type SearchFilter,
   type SearchResult,
   type TimeRange
-} from '../shared/search'
-import { chromeProfileDir, launchChrome } from './chrome-launcher'
-import { classifyPosts } from './classify'
-import { filterUnsavedPosts, savePosts } from './db'
-import { t } from './language'
-import Browser from './lib/browser.js'
-import type Page from './lib/page.js'
-import { pauseAfterScroll, scrollLikeAPerson } from './scroll'
+} from '../../shared/search'
+import { chromeProfileDir, launchChrome } from '../chrome-launcher'
+import { classifyPosts } from '../classify'
+import { filterUnsavedPosts, savePosts } from '../db'
+import { t } from '../language'
+import Browser from '../lib/browser.js'
+import type Page from '../lib/page.js'
+import { pauseAfterScroll, scrollLikeAPerson } from '../scroll'
 
 export const THREADS_URL = 'https://www.threads.com'
 

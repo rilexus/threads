@@ -1,7 +1,7 @@
 import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'electron'
-import { EventChannel } from '../shared/ipc'
-import { send } from './ipc'
-import { t } from './language'
+import { EventChannel } from '../../shared/ipc'
+import { send } from '../ipc'
+import { t } from '../language'
 
 /** The focused window, or the first one when none has focus. */
 function targetWindow(): BrowserWindow | undefined {

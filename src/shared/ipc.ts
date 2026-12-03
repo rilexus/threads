@@ -3,7 +3,7 @@
  *
  * To add a channel, add its name to `InvokeChannel` (requests) or
  * `EventChannel` (events) and declare its types in the matching contract
- * below. Then handle it in `src/main/ipc.ts` or send it from main. Always
+ * below. Then handle it in `src/main/ipc/ipc.ts` or send it from main. Always
  * refer to channels through these constants, never by their string.
  */
 
@@ -29,7 +29,9 @@ export const InvokeChannel = {
   SettingsGetLanguage: 'settings:get-language',
   SettingsSetLanguage: 'settings:set-language',
   SettingsGetAppearance: 'settings:get-appearance',
-  SettingsSetAppearance: 'settings:set-appearance'
+  SettingsSetAppearance: 'settings:set-appearance',
+  SettingsGetLlmKey: 'settings:get-llm-key',
+  SettingsSetLlmKey: 'settings:set-llm-key'
 } as const
 
 /** Events main pushes to the renderer. */
@@ -50,6 +52,14 @@ export interface AppInfo {
   version: string
   platform: NodeJS.Platform
 }
+
+/** Whether an LLM API key is saved. Main never sends the key itself. */
+export interface LlmKeyState {
+  saved: boolean
+}
+
+/** The longest LLM API key main accepts. */
+export const MAX_LLM_KEY_LENGTH = 512
 
 /** Arguments and result of each request. */
 export interface InvokeContract {
@@ -81,6 +91,9 @@ export interface InvokeContract {
   [InvokeChannel.SettingsGetAppearance]: { args: []; result: Appearance }
   /** Returns the saved appearance. */
   [InvokeChannel.SettingsSetAppearance]: { args: [appearance: Appearance]; result: Appearance }
+  [InvokeChannel.SettingsGetLlmKey]: { args: []; result: LlmKeyState }
+  /** Saves the key, encrypted. Pass null to remove it. */
+  [InvokeChannel.SettingsSetLlmKey]: { args: [key: string | null]; result: LlmKeyState }
   /** Stops the search's crawl, if one is running, and deletes it with its posts. */
   [InvokeChannel.SearchesDelete]: { args: [searchId: string]; result: void }
   [InvokeChannel.SearchesListPosts]: { args: [searchId: string]; result: SearchResult[] }
