@@ -11,7 +11,7 @@ const Label = styled.label`
 `;
 
 const Select = styled.select`
-  min-height: 28px;
+  min-height: 32px;
   padding: 0 ${({ theme }) => theme.space(2)};
   border: 1px solid ${({ theme }) => theme.colors.border};
   border-radius: 6px;
@@ -37,7 +37,7 @@ export function LanguagePicker() {
 
   return (
     <Label>
-      {t.sidebar.language}
+      {t.settings.language}
       <Select
         value={setting ?? SYSTEM}
         onChange={(event) => {
@@ -48,7 +48,7 @@ export function LanguagePicker() {
         }}
       >
         <option value={SYSTEM}>
-          {t.sidebar.systemLanguage} ({languageNames[language]})
+          {t.settings.systemLanguage} ({languageNames[language]})
         </option>
         {languages.map((code) => (
           <option key={code} value={code} lang={code}>

@@ -1,9 +1,11 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, shell } from 'electron'
+import { applySavedAppearance, getBackgroundColor } from './appearance'
 import { disconnectChrome } from './chrome'
 import { closeDatabase } from './db'
 import { EventChannel } from '../shared/ipc'
 import { registerIpcHandlers, send } from './ipc'
+import { buildAppMenu } from './menu'
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -13,7 +15,7 @@ function createWindow(): void {
     minWidth: 760,
     minHeight: 360,
     show: false,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1c1c1e' : '#ffffff',
+    backgroundColor: getBackgroundColor(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -46,6 +48,9 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   registerIpcHandlers()
+  // Before the window opens, so it starts with the right background.
+  applySavedAppearance()
+  buildAppMenu()
   createWindow()
 
   app.on('activate', () => {

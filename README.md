@@ -1,7 +1,7 @@
 # Threads
 
 Threads is a macOS desktop app for saved searches on [Threads](https://www.threads.com). You
-save each search as a *thread*, run it in the Chrome window you already have open, and read the
+save each search in the sidebar, run it in the Chrome window you already have open, and read the
 results in the app.
 
 The app runs searches in Google Chrome, in a Chrome profile of its own that it starts for you. You
@@ -9,12 +9,12 @@ sign in to Threads once in that profile, so you don't need an API key.
 
 ## Features
 
-- Save searches as threads in the sidebar.
-- Give each thread its own search query and result filter: **Top**, **Recent**, or **Profiles**.
-- Run a thread's search in a new Chrome tab, and stop it at any time.
+- Save searches in the sidebar.
+- Give each search its own search query and result filter: **Top**, **Recent**, or **Profiles**.
+- Run a search in a new Chrome tab, and stop it at any time.
 - Read the results in the app, each with a link to its post.
 
-Threads and their results are kept in memory only, so they're gone when you quit the app.
+Searches and their results are saved, so they're still there when you open the app again.
 
 ## Requirements
 
@@ -34,7 +34,7 @@ Threads and their results are kept in memory only, so they're gone when you quit
    The `postinstall` script rebuilds `better-sqlite3` for Electron's version of Node.js. Run
    `npm install` again after you change the Electron version.
 
-1. Start the app, and run a search or click a thread's play button. The app opens a Chrome window
+1. Start the app, and click a search's play button. The app opens a Chrome window
    with its own profile.
 1. In that Chrome window, sign in to Threads. Chrome keeps the sign-in in the app's profile, so you
    only do this once.
@@ -49,10 +49,10 @@ npm run dev
 
 To run a search:
 
-1. In the sidebar, click **+**, enter a name for the thread, and click **Add**.
+1. In the sidebar, click **+**, enter a name for the search, and click **Add**.
 1. In the filter bar on the right, enter a **Search query** and choose a **Filter**. If you leave
-   the query empty, the search uses the thread's name.
-1. In the sidebar, click the play button next to the thread.
+   the query empty, the search uses its name.
+1. In the sidebar, click the play button next to the search.
 
 The app opens the search in a new tab of its Chrome window and crawls it: it keeps scrolling and
 saving new posts until you click the stop button that replaces the play button. Keep the tab
@@ -61,8 +61,21 @@ visible while it crawls, because Chrome slows down hidden tabs. The tab stays op
 If a crawl keeps running without posts, check its tab in Chrome. Threads might be asking you to
 sign in.
 
-The app is available in English, German, and Russian. It follows your macOS language. To choose
-one, use **Language** at the bottom of the sidebar.
+To show or hide the sidebar, click the sidebar button at its top, or choose
+**View > Toggle Sidebar** (Control-Command-S).
+
+## Change settings
+
+To open the settings page, click **Settings** at the bottom of the sidebar, or choose
+**Threads > Settings…** (Command-Comma). Changes apply and save right away. The settings page
+has its own sidebar of tabs in place of your searches. To go back, click **Done** or press Escape.
+
+The **General** tab has these settings:
+
+- **Language**: English, German, or Russian. By default, the app follows your macOS language.
+- **Appearance**: light or dark. By default, the app follows your macOS appearance.
+
+The tab also shows the app's version and the Electron, Chromium, and Node.js versions it runs on.
 
 ## Scripts
 
@@ -72,6 +85,19 @@ one, use **Language** at the bottom of the sidebar.
 | `npm run build` | Type-checks the code and builds the app into `out/`. |
 | `npm run preview` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the main, preload, and renderer code. |
+| `npm run dist:mac` | Builds the app and packages it as `dist/Threads-<version>-arm64.dmg`. |
+
+## Package for macOS
+
+Run `npm run dist:mac`. electron-builder writes the disk image and the app bundle,
+`dist/mac-arm64/Threads.app`, to `dist/`. Its settings are in the `build` field of `package.json`.
+
+- The package doesn't include `.env`. In the packaged app, enter the DeepSeek API key in
+  **Settings** instead.
+- The build is for Apple silicon only. To support Intel Macs, add `x64` to `build.mac.target.arch`.
+- The app isn't signed or notarized, so Gatekeeper blocks it on other Macs. To open it there,
+  Control-click the app, and then choose **Open**. To sign it, you need a Developer ID
+  Application certificate from an Apple Developer account.
 
 ## How it works
 
@@ -84,7 +110,7 @@ The app has the usual three Electron parts:
 - **Renderer** (`src/renderer`): the React interface. It runs sandboxed and can reach the main
   process only through `window.api`.
 
-When you click a thread's play button, the main process does the following:
+When you click a search's play button, the main process does the following:
 
 1. Connects to the Chrome that uses the app's profile, in
    `~/Library/Application Support/threads/chrome-profile`. If that Chrome isn't running, the app
@@ -96,11 +122,11 @@ When you click a thread's play button, the main process does the following:
    `[data-pagelet^="threads_search_results_"]` appear. There's no time limit.
 1. Until you stop it, repeats these steps:
    1. Reads each result's text and post link.
-   1. Saves the posts that are new to the thread, and sends them to the interface.
+   1. Saves the posts that are new to the search, and sends them to the interface.
    1. Scrolls with the mouse wheel by a random distance, sometimes back up, and pauses for a
       random time.
 
-Threads, their posts, and the language setting are stored in a SQLite database,
+Searches, their posts, and your settings are stored in a SQLite database,
 `~/Library/Application Support/threads/threads.db`. The interface shows posts as plain text. It
 never renders HTML from the page.
 
@@ -116,22 +142,26 @@ src/
 │   ├── chrome.ts       # Chrome connection and the Threads crawl
 │   ├── chrome-launcher.ts  # Starts Chrome with the app's profile
 │   ├── scroll.ts       # Varied, person-like scrolling
-│   ├── db.ts           # SQLite database: threads, posts, and settings
+│   ├── db.ts           # SQLite database: searches, posts, and settings
 │   ├── language.ts     # The language setting and main-process messages
+│   ├── appearance.ts   # The appearance setting, applied through nativeTheme
+│   ├── menu.ts         # The menu bar, with Settings in the app menu
 │   └── lib/            # CDP client, browser and page automation, workflow tools
 ├── preload/
 │   └── index.ts        # window.api: invoke() and on()
 ├── renderer/src/
 │   ├── App.tsx         # Layout and app state
 │   ├── i18n.tsx        # Language provider and useI18n()
-│   ├── thread.ts       # Thread data model
-│   ├── components/     # Sidebar, filter bar, top bar, dialog, and other UI
+│   ├── search.ts       # Search data model
+│   ├── components/     # Sidebar, filter bar, dialog, and other UI
+│   ├── pages/          # Full pages, such as settings
 │   └── styles/         # Light and dark themes
 └── shared/
     ├── i18n/           # Languages, plural rules, and English, German, and Russian messages
+    ├── appearance.ts   # Appearance values
     ├── ipc.ts          # IPC channel names and their types
     ├── search.ts       # Search filters, results, and crawl types
-    └── threads.ts      # Thread types and validation
+    └── searches.ts     # Saved search types and validation
 ```
 
 ## Add an IPC channel
@@ -143,7 +173,7 @@ To add a request from the interface to the main process:
 
 1. In `src/shared/ipc.ts`, add the channel's name to `InvokeChannel`, and add its arguments and
    result to `InvokeContract`.
-1. In `src/main/ipc.ts`, register a handler with `handle()`. Check the arguments at runtime,
+1. In `src/main/ipc/ipc.ts`, register a handler with `handle()`. Check the arguments at runtime,
    because they come from the renderer.
 1. In the interface, call it with `window.api.invoke(InvokeChannel.YourChannel, ...args)`.
 
@@ -165,7 +195,7 @@ All interface text lives in `src/shared/i18n/`. To add a message:
 1. Add the German translation to `de.ts` and the Russian one to `ru.ts`. The type check fails if
    either is missing.
 1. In the renderer, read it with `const { t } = useI18n()`. In the main process, use `t()` from
-   `src/main/language.ts`.
+   `src/main/language/language.ts`.
 
 For a count, use `plural()` from `src/shared/i18n/plural.ts`. Russian needs the `one`, `few`, and
 `many` forms.

@@ -1,37 +1,42 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 import styled, { css } from "styled-components";
+import { useStoredNumber } from "../hooks/useStoredNumber";
 import { PanelToggle } from "./PanelToggle";
+import { ResizeHandle } from "./ResizeHandle";
 import { SearchFilter, TimeRange } from "../../../shared/search";
-import type { ThreadFilters } from "../../../shared/threads";
+import { MAX_PREFERENCE_LENGTH, type SearchSettings } from "../../../shared/searches";
 import { SegmentedControl } from "./SegmentedControl";
+import { TextArea } from "./TextArea";
 import { TextField } from "./TextField";
 import { useI18n } from "../i18n";
 
-const Aside = styled.aside<{ $collapsed: boolean }>`
+// The filter bar's width range, in pixels.
+const DEFAULT_WIDTH = 260;
+const MIN_WIDTH = 220;
+const MAX_WIDTH = 560;
+
+const Aside = styled.aside<{ $collapsed: boolean; $resizing: boolean }>`
   display: flex;
   flex-direction: column;
   gap: ${({ theme }) => theme.space(4)};
-  width: 260px;
   flex-shrink: 0;
+  /* Keep room for the posts when the window is narrow. */
+  max-width: 40vw;
   height: 100%;
   overflow-y: auto;
   padding: ${({ theme }) => theme.space(4)};
   border-left: 1px solid ${({ theme }) => theme.colors.border};
   background: ${({ theme }) => theme.colors.surface};
-  transition: width 150ms ease;
+  /* The width follows the pointer while it's dragged. */
+  transition: ${({ $resizing }) => ($resizing ? "none" : "width 150ms ease")};
 
-  /* Give the content more room in narrow windows. */
-  @media (max-width: 900px) {
-    width: 220px;
-  }
-
-  /* Collapsed, only the toggle stays, in a narrow strip. The extra "&"s
-     outrank the narrow-window width above. */
+  /* Collapsed, only the toggle stays, in a narrow strip. The extra "&"s and
+     !important outrank the inline width. */
   ${({ $collapsed }) =>
     $collapsed &&
     css`
       &&& {
-        width: 44px;
+        width: 44px !important;
         padding: 8px;
         align-items: center;
         overflow: hidden;
@@ -70,17 +75,20 @@ const Subtitle = styled.p`
 `;
 
 interface FilterBarProps {
-  /** The selected thread's name, or null when no thread is selected. */
-  threadName: string | null;
-  filters: ThreadFilters | null;
-  onChange: (filters: ThreadFilters) => void;
+  /** The selected search's name, or null when no search is selected. */
+  searchName: string | null;
+  filters: SearchSettings | null;
+  onChange: (filters: SearchSettings) => void;
   collapsed: boolean;
   onToggle: () => void;
 }
 
-/** A column on the right edge of the window with the selected thread's filters. */
+/**
+ * A column on the right edge of the window with the selected search's
+ * filters. Drag its left edge to resize it. The width is remembered.
+ */
 export function FilterBar({
-  threadName,
+  searchName,
   filters,
   onChange,
   collapsed,
@@ -88,58 +96,92 @@ export function FilterBar({
 }: FilterBarProps) {
   const { t } = useI18n();
   const id = useId();
+  const [width, setWidth] = useStoredNumber("filterBarWidth", DEFAULT_WIDTH);
+  const [resizing, setResizing] = useState(false);
+  const clampedWidth = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, width));
 
   return (
-    <Aside id={id} $collapsed={collapsed} aria-label={t.filterBar.title}>
-      <Header>
-        {!collapsed && (
-          <Heading>
-            <Title>{t.filterBar.title}</Title>
-            <Subtitle title={threadName ?? undefined}>
-              {threadName ?? t.filterBar.noThread}
-            </Subtitle>
-          </Heading>
-        )}
-        <PanelToggle
+    <>
+      {!collapsed && (
+        <ResizeHandle
           side="right"
-          collapsed={collapsed}
-          onToggle={onToggle}
+          width={clampedWidth}
+          min={MIN_WIDTH}
+          max={MAX_WIDTH}
+          defaultWidth={DEFAULT_WIDTH}
+          onResize={setWidth}
+          dragging={resizing}
+          onDraggingChange={setResizing}
+          label={t.filterBar.resize}
           controls={id}
-          showLabel={t.filterBar.show}
-          hideLabel={t.filterBar.hide}
         />
-      </Header>
-      {!collapsed && filters && (
-        <>
-          <TextField
-            label={t.filterBar.query}
-            type="search"
-            value={filters.query}
-            onChange={(query) => onChange({ ...filters, query })}
-          />
-          <SegmentedControl
-            label={t.filterBar.filter}
-            options={[
-              { value: SearchFilter.Top, label: t.filterBar.top },
-              { value: SearchFilter.Recent, label: t.filterBar.recent },
-              { value: SearchFilter.Profiles, label: t.filterBar.profiles },
-            ]}
-            value={filters.filter}
-            onChange={(filter) => onChange({ ...filters, filter })}
-          />
-          <SegmentedControl
-            label={t.filterBar.period}
-            options={[
-              { value: TimeRange.Day, label: t.filterBar.day },
-              { value: TimeRange.ThreeDays, label: t.filterBar.threeDays },
-              { value: TimeRange.Week, label: t.filterBar.week },
-              { value: TimeRange.Month, label: t.filterBar.month },
-            ]}
-            value={filters.period}
-            onChange={(period) => onChange({ ...filters, period })}
-          />
-        </>
       )}
-    </Aside>
+      <Aside
+        id={id}
+        $collapsed={collapsed}
+        $resizing={resizing}
+        style={{ width: clampedWidth }}
+        aria-label={t.filterBar.title}
+      >
+        <Header>
+          {!collapsed && (
+            <Heading>
+              <Title>{t.filterBar.title}</Title>
+              <Subtitle title={searchName ?? undefined}>
+                {searchName ?? t.filterBar.noSearch}
+              </Subtitle>
+            </Heading>
+          )}
+          <PanelToggle
+            side="right"
+            collapsed={collapsed}
+            onToggle={onToggle}
+            controls={id}
+            showLabel={t.filterBar.show}
+            hideLabel={t.filterBar.hide}
+          />
+        </Header>
+        {!collapsed && filters && (
+          <>
+            <TextField
+              label={t.filterBar.query}
+              type="search"
+              value={filters.query}
+              onChange={(query) => onChange({ ...filters, query })}
+            />
+            <SegmentedControl
+              label={t.filterBar.filter}
+              options={[
+                { value: SearchFilter.Top, label: t.filterBar.top },
+                { value: SearchFilter.Recent, label: t.filterBar.recent },
+                { value: SearchFilter.Profiles, label: t.filterBar.profiles },
+              ]}
+              value={filters.filter}
+              onChange={(filter) => onChange({ ...filters, filter })}
+            />
+            <SegmentedControl
+              label={t.filterBar.period}
+              options={[
+                { value: TimeRange.Day, label: t.filterBar.day },
+                { value: TimeRange.ThreeDays, label: t.filterBar.threeDays },
+                { value: TimeRange.Week, label: t.filterBar.week },
+                { value: TimeRange.Month, label: t.filterBar.month },
+                { value: TimeRange.All, label: t.filterBar.allTime },
+              ]}
+              value={filters.period}
+              onChange={(period) => onChange({ ...filters, period })}
+            />
+            <TextArea
+              label={t.filterBar.preference}
+              placeholder={t.filterBar.preferencePlaceholder}
+              hint={t.filterBar.preferenceHint}
+              maxLength={MAX_PREFERENCE_LENGTH}
+              value={filters.preference}
+              onChange={(preference) => onChange({ ...filters, preference })}
+            />
+          </>
+        )}
+      </Aside>
+    </>
   );
 }

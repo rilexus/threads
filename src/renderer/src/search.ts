@@ -1,13 +1,13 @@
 import type { SearchResult } from "../../shared/search";
-import type { ThreadRecord } from "../../shared/threads";
+import type { SearchRecord } from "../../shared/searches";
 
-/** A thread in the sidebar: what the database stores, plus its latest posts. */
-export interface Thread extends ThreadRecord {
+/** A search in the sidebar: what the database stores, plus its latest posts. */
+export interface Search extends SearchRecord {
   /** Posts found by the last crawl, or null before the first one. */
   results: SearchResult[] | null;
 }
 
-export function fromRecord(record: ThreadRecord): Thread {
+export function fromRecord(record: SearchRecord): Search {
   return { ...record, results: null };
 }
 

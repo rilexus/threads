@@ -14,11 +14,11 @@ const Form = styled.form`
 interface SearchDialogProps {
   open: boolean;
   onClose: () => void;
-  /** Called with the trimmed thread when the person adds it. */
-  onSubmit: (thread: string) => void;
+  /** Called with the trimmed search when the person adds it. */
+  onSubmit: (search: string) => void;
 }
 
-/** Asks for the name of a new thread. */
+/** Asks for the name of a new search. */
 export function SearchDialog({ open, onClose, onSubmit }: SearchDialogProps) {
   const { t } = useI18n();
 
@@ -35,11 +35,11 @@ function SearchForm({
   onSubmit,
 }: {
   onCancel: () => void;
-  onSubmit: (thread: string) => void;
+  onSubmit: (search: string) => void;
 }) {
   const { t } = useI18n();
-  const [thread, setThread] = useState("");
-  const trimmed = thread.trim();
+  const [search, setSearch] = useState("");
+  const trimmed = search.trim();
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -49,10 +49,10 @@ function SearchForm({
   return (
     <Form onSubmit={submit}>
       <TextField
-        label={t.searchDialog.threadLabel}
+        label={t.searchDialog.nameLabel}
         type="search"
-        value={thread}
-        onChange={setThread}
+        value={search}
+        onChange={setSearch}
         placeholder={t.searchDialog.placeholder}
         autoFocus
       />

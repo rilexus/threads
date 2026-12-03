@@ -1,20 +1,21 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import styled from "styled-components";
-import { EventChannel, InvokeChannel, type AppInfo } from "../../shared/ipc";
+import { EventChannel, InvokeChannel } from "../../shared/ipc";
 import { Button } from "./components/Button";
 import { FilterBar } from "./components/FilterBar";
 import { SearchDialog } from "./components/SearchDialog";
 import { SearchResults } from "./components/SearchResults";
-import { Sidebar, SidebarItem } from "./components/Sidebar";
+import { Sidebar, SidebarItem, SidebarSettingsButton } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
-import type { ThreadFilters } from "../../shared/threads";
-import { fromRecord, insertAt, mergePosts, type Thread } from "./thread";
-import { LanguagePicker } from "./components/LanguagePicker";
+import type { SearchSettings } from "../../shared/searches";
+import { fromRecord, insertAt, mergePosts, type Search } from "./search";
+import { SettingsPage } from "./pages/SettingsPage";
 import { UndoBar } from "./components/UndoBar";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { isWithinTimeRange, type SearchResult } from "../../shared/search";
 import { useI18n } from "./i18n";
 import { useStoredBoolean } from "./hooks/useStoredBoolean";
+import { useSidebarMenuToggle } from "./hooks/useSidebarMenuToggle";
 
 const Layout = styled.div`
   display: flex;
@@ -39,30 +40,6 @@ const Main = styled.main`
   padding: ${({ theme }) => theme.space(4)};
 `;
 
-const Subtitle = styled.p`
-  margin: 0;
-  max-width: 40ch;
-  color: ${({ theme }) => theme.colors.textSecondary};
-`;
-
-const Versions = styled.ul`
-  display: flex;
-  gap: ${({ theme }) => theme.space(2)};
-  margin: ${({ theme }) => theme.space(4)} 0 0;
-  padding: 0;
-  list-style: none;
-`;
-
-const Version = styled.li`
-  padding: ${({ theme }) => `${theme.space(1)} ${theme.space(3)}`};
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius};
-  background: ${({ theme }) => theme.colors.surface};
-  color: ${({ theme }) => theme.colors.textSecondary};
-  font-family: ${({ theme }) => theme.font.mono};
-  font-size: 13px;
-`;
-
 // Reports the result of the top bar's action, right below the bar. It stays
 // in the page while empty so screen readers announce new messages.
 const Status = styled.p`
@@ -72,7 +49,7 @@ const Status = styled.p`
 `;
 
 // One Chrome action runs at a time. `task` is "open" for the top bar's button,
-// or the ID of the thread whose search runs.
+// or the ID of the search whose crawl runs.
 type BrowserState =
   | { status: "idle" }
   | { status: "running"; task: string }
@@ -82,9 +59,9 @@ type BrowserState =
 interface DeletedPost {
   /** From PostsDelete, for PostsRestore. */
   token: string;
-  threadId: string;
+  searchId: string;
   post: SearchResult;
-  /** Where the post was in its thread's list. */
+  /** Where the post was in its search's list. */
   index: number;
 }
 
@@ -99,44 +76,61 @@ function ipcErrorMessage(error: unknown): string {
 
 export function App() {
   const { t } = useI18n();
-  const { electron, chrome, node } = window.api.versions;
-  const [info, setInfo] = useState<AppInfo | null>(null);
   const [focused, setFocused] = useState(() => document.hasFocus());
   const [browserState, setBrowserState] = useState<BrowserState>({
     status: "idle",
   });
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
-  const [threads, setThreads] = useState<Thread[]>([]);
+  const [searches, setSearches] = useState<Search[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useStoredBoolean("sidebarCollapsed", false);
   const [filterBarCollapsed, setFilterBarCollapsed] = useStoredBoolean("filterBarCollapsed", false);
-  // The thread the person asked to delete, until they confirm or cancel.
-  const [threadToDelete, setThreadToDelete] = useState<Thread | null>(null);
-  // Threads deleted this session, so a crawl that ends because its thread was
+  // Whether the settings page shows instead of the selected search's posts.
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  // While settings show, the menu toggles the settings sidebar instead.
+  useSidebarMenuToggle(sidebarCollapsed, setSidebarCollapsed, !settingsOpen);
+  // The search the person asked to delete, until they confirm or cancel.
+  const [searchToDelete, setSearchToDelete] = useState<Search | null>(null);
+  // Searches deleted this session, so a crawl that ends because its search was
   // deleted reports that instead of a crawl summary.
-  const deletedThreadIds = useRef(new Set<string>());
+  const deletedSearchIds = useRef(new Set<string>());
   // Posts deleted this session, newest last, so Undo can put them back.
   const [deletedPosts, setDeletedPosts] = useState<DeletedPost[]>([]);
-  const selectedThread =
-    threads.find((thread) => thread.id === selectedId) ?? null;
+  const selectedSearch =
+    searches.find((search) => search.id === selectedId) ?? null;
 
-  // Request: load the saved threads once.
+  // Request: load the saved searches once.
   useEffect(() => {
     window.api
-      .invoke(InvokeChannel.ThreadsList)
-      .then((records) => setThreads(records.map(fromRecord)))
+      .invoke(InvokeChannel.SearchesList)
+      .then((records) => setSearches(records.map(fromRecord)))
       .catch((error) =>
         setBrowserState({
           status: "failed",
-          message: t.status.loadThreadsFailed(ipcErrorMessage(error)),
+          message: t.status.loadSearchesFailed(ipcErrorMessage(error)),
         }),
       );
   }, []);
 
-  // Request: ask main for app details once.
+  // Event: the person chose Settings in the app menu.
+  useEffect(() => window.api.on(EventChannel.MenuOpenSettings, () => setSettingsOpen(true)), []);
+
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+
+  // The sidebar is hidden while settings show. When it comes back, return
+  // focus to its Settings button, so keyboard users keep their place.
+  const settingsButtonRef = useRef<HTMLButtonElement>(null);
+  const settingsWasOpen = useRef(false);
   useEffect(() => {
-    window.api.invoke(InvokeChannel.AppGetInfo).then(setInfo);
-  }, []);
+    if (settingsWasOpen.current && !settingsOpen) settingsButtonRef.current?.focus();
+    settingsWasOpen.current = settingsOpen;
+  }, [settingsOpen]);
+
+  /** Shows a search's posts, leaving the settings page if it shows. */
+  function selectSearch(id: string) {
+    setSelectedId(id);
+    setSettingsOpen(false);
+  }
 
   // Event: main reports window focus changes. The cleanup stops listening.
   useEffect(
@@ -147,41 +141,41 @@ export function App() {
     [],
   );
 
-  // Event: a running crawl found new posts. Add them to its thread.
+  // Event: a running crawl found new posts. Add them to its search.
   useEffect(
     () =>
-      window.api.on(EventChannel.SearchPostsFound, ({ threadId, posts }) =>
-        setThreads((current) =>
-          current.map((thread) =>
-            thread.id === threadId
-              ? { ...thread, results: mergePosts(thread.results, posts) }
-              : thread,
+      window.api.on(EventChannel.SearchPostsFound, ({ searchId, posts }) =>
+        setSearches((current) =>
+          current.map((search) =>
+            search.id === searchId
+              ? { ...search, results: mergePosts(search.results, posts) }
+              : search,
           ),
         ),
       ),
     [],
   );
 
-  // Request: load a thread's saved posts the first time it's selected. Posts
+  // Request: load a search's saved posts the first time it's selected. Posts
   // a running crawl added in the meantime are kept.
   const postsLoaded = useRef(new Set<string>());
   useEffect(() => {
     if (!selectedId || postsLoaded.current.has(selectedId)) return;
-    const threadId = selectedId;
-    postsLoaded.current.add(threadId);
+    const searchId = selectedId;
+    postsLoaded.current.add(searchId);
     window.api
-      .invoke(InvokeChannel.ThreadsListPosts, threadId)
+      .invoke(InvokeChannel.SearchesListPosts, searchId)
       .then((saved) =>
-        setThreads((current) =>
-          current.map((thread) =>
-            thread.id === threadId
-              ? { ...thread, results: mergePosts(saved, thread.results ?? []) }
-              : thread,
+        setSearches((current) =>
+          current.map((search) =>
+            search.id === searchId
+              ? { ...search, results: mergePosts(saved, search.results ?? []) }
+              : search,
           ),
         ),
       )
       .catch((error) => {
-        postsLoaded.current.delete(threadId);
+        postsLoaded.current.delete(searchId);
         setBrowserState({
           status: "failed",
           message: t.status.loadPostsFailed(ipcErrorMessage(error)),
@@ -200,7 +194,7 @@ export function App() {
     }
   }
 
-  function openThreads() {
+  function openSearches() {
     void runInBrowser("open", async () => {
       await window.api.invoke(InvokeChannel.BrowserOpenThreads);
       return t.status.threadsOpen;
@@ -208,39 +202,40 @@ export function App() {
   }
 
   /**
-   * Crawls Threads for the thread's query, or for its name when the query is
-   * empty, until the person clicks stop. Posts new to the thread arrive as
-   * SearchPostsFound events and are added to its list. Selects the thread so
+   * Crawls Threads for the search's query, or for its name when the query is
+   * empty, until the person clicks stop. Posts new to the search arrive as
+   * SearchPostsFound events and are added to its list. Selects the search so
    * its posts show.
    */
-  function playThread(thread: Thread) {
-    const query = thread.filters.query.trim() || thread.name;
-    setSelectedId(thread.id);
-    void runInBrowser(thread.id, async () => {
+  function playSearch(search: Search) {
+    const query = search.filters.query.trim() || search.name;
+    selectSearch(search.id);
+    void runInBrowser(search.id, async () => {
       const { found, saved } = await window.api.invoke(
         InvokeChannel.BrowserSearchThreads,
-        thread.id,
+        search.id,
         query,
-        thread.filters.filter,
-        thread.filters.period,
+        search.filters.filter,
+        search.filters.period,
       );
-      if (deletedThreadIds.current.has(thread.id)) {
-        return t.status.threadDeleted(thread.name);
+      if (deletedSearchIds.current.has(search.id)) {
+        return t.status.searchDeleted(search.name);
       }
       return t.status.crawlStopped(query, found, saved);
     });
   }
 
-  function stopThread(thread: Thread) {
-    void window.api.invoke(InvokeChannel.BrowserStopSearch, thread.id);
+  function stopSearch(search: Search) {
+    void window.api.invoke(InvokeChannel.BrowserStopSearch, search.id);
   }
 
-  // The selected thread's posts within its time range. Older ones stay saved
-  // and show again when the range is longer.
-  const allPosts = selectedThread?.results ?? null;
+  // The selected search's posts within its time range. Older ones stay saved
+  // and show again when the range is longer. Posts that don't fit the
+  // search's preference are never saved.
+  const allPosts = selectedSearch?.results ?? null;
   const visiblePosts =
-    allPosts && selectedThread
-      ? allPosts.filter((post) => isWithinTimeRange(post.publishedAt, selectedThread.filters.period))
+    allPosts && selectedSearch
+      ? allPosts.filter((post) => isWithinTimeRange(post.publishedAt, selectedSearch.filters.period))
       : allPosts;
   const hiddenCount = (allPosts?.length ?? 0) - (visiblePosts?.length ?? 0);
 
@@ -250,51 +245,51 @@ export function App() {
   const opening = browserBusy && browserState.task === "open";
 
   /**
-   * Saves a new thread and selects it. When a thread with this name already
+   * Saves a new search and selects it. When a search with this name already
    * exists, ignoring case, the database returns it and it's selected instead.
    */
-  async function addThread(name: string) {
+  async function addSearch(name: string) {
     setSearchDialogOpen(false);
     try {
-      const record = await window.api.invoke(InvokeChannel.ThreadsCreate, name);
-      setThreads((current) =>
-        current.some((thread) => thread.id === record.id)
+      const record = await window.api.invoke(InvokeChannel.SearchesCreate, name);
+      setSearches((current) =>
+        current.some((search) => search.id === record.id)
           ? current
           : [...current, fromRecord(record)],
       );
-      setSelectedId(record.id);
+      selectSearch(record.id);
     } catch (error) {
       setBrowserState({
         status: "failed",
-        message: t.status.saveThreadFailed(ipcErrorMessage(error)),
+        message: t.status.saveSearchFailed(ipcErrorMessage(error)),
       });
     }
   }
 
   /** Removes a post from the screen right away and deletes it from the database. */
-  async function deletePost(threadId: string, post: SearchResult) {
+  async function deletePost(searchId: string, post: SearchResult) {
     const index =
-      threads.find((thread) => thread.id === threadId)?.results?.findIndex((p) => p.id === post.id) ??
+      searches.find((search) => search.id === searchId)?.results?.findIndex((p) => p.id === post.id) ??
       -1;
-    setThreads((current) =>
-      current.map((thread) =>
-        thread.id === threadId
-          ? { ...thread, results: thread.results?.filter((p) => p.id !== post.id) ?? null }
-          : thread,
+    setSearches((current) =>
+      current.map((search) =>
+        search.id === searchId
+          ? { ...search, results: search.results?.filter((p) => p.id !== post.id) ?? null }
+          : search,
       ),
     );
     try {
-      const token = await window.api.invoke(InvokeChannel.PostsDelete, threadId, post.id);
+      const token = await window.api.invoke(InvokeChannel.PostsDelete, searchId, post.id);
       if (token) {
-        setDeletedPosts((current) => [...current, { token, threadId, post, index }]);
+        setDeletedPosts((current) => [...current, { token, searchId, post, index }]);
       }
     } catch (error) {
       // Put it back on screen, since it's still in the database.
-      setThreads((current) =>
-        current.map((thread) =>
-          thread.id === threadId
-            ? { ...thread, results: insertAt(thread.results, post, index) }
-            : thread,
+      setSearches((current) =>
+        current.map((search) =>
+          search.id === searchId
+            ? { ...search, results: insertAt(search.results, post, index) }
+            : search,
         ),
       );
       setBrowserState({
@@ -304,7 +299,7 @@ export function App() {
     }
   }
 
-  /** Restores the most recently deleted post to its place in its thread. */
+  /** Restores the most recently deleted post to its place in its search. */
   async function undoDelete() {
     const last = deletedPosts.at(-1);
     if (!last) return;
@@ -312,50 +307,50 @@ export function App() {
     try {
       const restored = await window.api.invoke(InvokeChannel.PostsRestore, last.token);
       if (!restored) throw new Error(t.status.restorePostFailed);
-      setThreads((current) =>
-        current.map((thread) =>
-          thread.id === last.threadId
-            ? { ...thread, results: insertAt(thread.results, restored, last.index) }
-            : thread,
+      setSearches((current) =>
+        current.map((search) =>
+          search.id === last.searchId
+            ? { ...search, results: insertAt(search.results, restored, last.index) }
+            : search,
         ),
       );
-      // Show the restored post's thread, so the person sees it come back.
-      setSelectedId(last.threadId);
+      // Show the restored post's search, so the person sees it come back.
+      selectSearch(last.searchId);
     } catch {
       setBrowserState({ status: "failed", message: t.status.restorePostFailed });
     }
   }
 
-  /** Deletes a thread and its posts, after the person confirms. */
-  async function deleteThread(thread: Thread) {
-    setThreadToDelete(null);
+  /** Deletes a search and its posts, after the person confirms. */
+  async function deleteSearch(search: Search) {
+    setSearchToDelete(null);
     try {
-      deletedThreadIds.current.add(thread.id);
-      await window.api.invoke(InvokeChannel.ThreadsDelete, thread.id);
-      setThreads((current) => current.filter((t) => t.id !== thread.id));
-      setSelectedId((current) => (current === thread.id ? null : current));
+      deletedSearchIds.current.add(search.id);
+      await window.api.invoke(InvokeChannel.SearchesDelete, search.id);
+      setSearches((current) => current.filter((t) => t.id !== search.id));
+      setSelectedId((current) => (current === search.id ? null : current));
       // Its posts are gone, so they can't be undeleted.
-      setDeletedPosts((current) => current.filter((p) => p.threadId !== thread.id));
-      postsLoaded.current.delete(thread.id);
-      setBrowserState({ status: "done", message: t.status.threadDeleted(thread.name) });
+      setDeletedPosts((current) => current.filter((p) => p.searchId !== search.id));
+      postsLoaded.current.delete(search.id);
+      setBrowserState({ status: "done", message: t.status.searchDeleted(search.name) });
     } catch (error) {
-      deletedThreadIds.current.delete(thread.id);
+      deletedSearchIds.current.delete(search.id);
       setBrowserState({
         status: "failed",
-        message: t.status.deleteThreadFailed(ipcErrorMessage(error)),
+        message: t.status.deleteSearchFailed(ipcErrorMessage(error)),
       });
     }
   }
 
-  /** Updates a thread's filters on screen right away and saves them. */
-  function setThreadFilters(id: string, filters: ThreadFilters) {
-    setThreads((current) =>
-      current.map((thread) =>
-        thread.id === id ? { ...thread, filters } : thread,
+  /** Updates a search's filters on screen right away and saves them. */
+  function setSearchSettings(id: string, filters: SearchSettings) {
+    setSearches((current) =>
+      current.map((search) =>
+        search.id === id ? { ...search, filters } : search,
       ),
     );
     window.api
-      .invoke(InvokeChannel.ThreadsUpdateFilters, id, filters)
+      .invoke(InvokeChannel.SearchesUpdateSettings, id, filters)
       .catch((error) =>
         setBrowserState({
           status: "failed",
@@ -366,90 +361,101 @@ export function App() {
 
   return (
     <Layout>
-      <Sidebar
-        title={t.sidebar.title}
-        dimmed={!focused}
-        onAdd={() => setSearchDialogOpen(true)}
-        addLabel={t.sidebar.newThread}
-        footer={<LanguagePicker />}
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-        showLabel={t.sidebar.show}
-        hideLabel={t.sidebar.hide}
-      >
-        {threads.map((thread) => (
-          <SidebarItem
-            key={thread.id}
-            selected={thread.id === selectedId}
-            onSelect={() => setSelectedId(thread.id)}
-            onPlay={() => playThread(thread)}
-            playLabel={t.sidebar.play(thread.filters.query.trim() || thread.name)}
-            playDisabled={browserBusy}
-            running={runningTask === thread.id}
-            onStop={() => stopThread(thread)}
-            stopLabel={t.sidebar.stop(thread.filters.query.trim() || thread.name)}
-            onDelete={() => setThreadToDelete(thread)}
-            deleteLabel={t.sidebar.delete(thread.name)}
-          >
-            {thread.name}
-          </SidebarItem>
-        ))}
-      </Sidebar>
-      <Center>
-        <Main>
-          <Status role="status" aria-live="polite">
-            {(browserState.status === "done" ||
-              browserState.status === "failed") &&
-              browserState.message}
-          </Status>
-          {deletedPosts.length > 0 && (
-            <UndoBar
-              message={t.results.postDeleted}
-              undoLabel={t.results.undo}
-              dismissLabel={t.results.dismiss}
-              onUndo={undoDelete}
-              onDismiss={() => setDeletedPosts([])}
-            />
-          )}
-          <SearchResults
-            onDelete={(post) => {
-              if (selectedThread) void deletePost(selectedThread.id, post);
-            }}
-            threadName={selectedThread?.name ?? null}
-            results={visiblePosts}
-            hiddenCount={hiddenCount}
-            crawling={
-              browserState.status === "running" &&
-              browserState.task === selectedThread?.id
+      {settingsOpen ? (
+        <SettingsPage onClose={closeSettings} dimmed={!focused} />
+      ) : (
+        <>
+          <Sidebar
+            title={t.sidebar.title}
+            dimmed={!focused}
+            onAdd={() => setSearchDialogOpen(true)}
+            addLabel={t.sidebar.newSearch}
+            footer={
+              <SidebarSettingsButton ref={settingsButtonRef} onClick={() => setSettingsOpen(true)}>
+                {t.sidebar.settings}
+              </SidebarSettingsButton>
             }
+            collapsed={sidebarCollapsed}
+            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+            showLabel={t.sidebar.show}
+            hideLabel={t.sidebar.hide}
+            resizeLabel={t.sidebar.resize}
+          >
+            {searches.map((search) => (
+              <SidebarItem
+                key={search.id}
+                selected={search.id === selectedId}
+                onSelect={() => selectSearch(search.id)}
+                onPlay={() => playSearch(search)}
+                playLabel={t.sidebar.play(search.filters.query.trim() || search.name)}
+                playDisabled={browserBusy}
+                running={runningTask === search.id}
+                onStop={() => stopSearch(search)}
+                stopLabel={t.sidebar.stop(search.filters.query.trim() || search.name)}
+                onDelete={() => setSearchToDelete(search)}
+                deleteLabel={t.sidebar.delete(search.name)}
+              >
+                {search.name}
+              </SidebarItem>
+            ))}
+          </Sidebar>
+          <Center>
+            <Main>
+              <Status role="status" aria-live="polite">
+                {(browserState.status === "done" ||
+                  browserState.status === "failed") &&
+                  browserState.message}
+              </Status>
+              {deletedPosts.length > 0 && (
+                <UndoBar
+                  message={t.results.postDeleted}
+                  undoLabel={t.results.undo}
+                  dismissLabel={t.results.dismiss}
+                  onUndo={undoDelete}
+                  onDismiss={() => setDeletedPosts([])}
+                />
+              )}
+              <SearchResults
+                onDelete={(post) => {
+                  if (selectedSearch) void deletePost(selectedSearch.id, post);
+                }}
+                searchName={selectedSearch?.name ?? null}
+                results={visiblePosts}
+                hiddenCount={hiddenCount}
+                crawling={
+                  browserState.status === "running" &&
+                  browserState.task === selectedSearch?.id
+                }
+              />
+            </Main>
+          </Center>
+          <FilterBar
+            collapsed={filterBarCollapsed}
+            onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
+            searchName={selectedSearch?.name ?? null}
+            filters={selectedSearch?.filters ?? null}
+            onChange={(filters) => {
+              if (selectedSearch) setSearchSettings(selectedSearch.id, filters);
+            }}
           />
-        </Main>
-      </Center>
-      <FilterBar
-        collapsed={filterBarCollapsed}
-        onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
-        threadName={selectedThread?.name ?? null}
-        filters={selectedThread?.filters ?? null}
-        onChange={(filters) => {
-          if (selectedThread) setThreadFilters(selectedThread.id, filters);
-        }}
-      />
+        </>
+      )}
       <ConfirmDialog
-        open={threadToDelete !== null}
-        title={threadToDelete ? t.deleteDialog.title(threadToDelete.name) : ""}
+        open={searchToDelete !== null}
+        title={searchToDelete ? t.deleteDialog.title(searchToDelete.name) : ""}
         message={t.deleteDialog.message}
         cancelLabel={t.deleteDialog.cancel}
         confirmLabel={t.deleteDialog.confirm}
         destructive
         onConfirm={() => {
-          if (threadToDelete) void deleteThread(threadToDelete);
+          if (searchToDelete) void deleteSearch(searchToDelete);
         }}
-        onClose={() => setThreadToDelete(null)}
+        onClose={() => setSearchToDelete(null)}
       />
       <SearchDialog
         open={searchDialogOpen}
         onClose={() => setSearchDialogOpen(false)}
-        onSubmit={addThread}
+        onSubmit={addSearch}
       />
     </Layout>
   );

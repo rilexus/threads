@@ -6,8 +6,8 @@ import {
   type Language,
   type LanguageState,
   type Messages
-} from '../shared/i18n'
-import { getSetting, setSetting } from './db'
+} from '../../shared/i18n'
+import { getSetting, setSetting } from '../db'
 
 const SETTING_KEY = 'language'
 

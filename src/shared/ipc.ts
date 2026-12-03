@@ -3,13 +3,14 @@
  *
  * To add a channel, add its name to `InvokeChannel` (requests) or
  * `EventChannel` (events) and declare its types in the matching contract
- * below. Then handle it in `src/main/ipc.ts` or send it from main. Always
+ * below. Then handle it in `src/main/ipc/ipc.ts` or send it from main. Always
  * refer to channels through these constants, never by their string.
  */
 
 import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
+import type { Appearance } from './appearance'
 import type { Language, LanguageState } from './i18n'
-import type { ThreadFilters, ThreadRecord } from './threads'
+import type { SearchSettings, SearchRecord } from './searches'
 
 /** Requests the renderer sends to main. */
 export const InvokeChannel = {
@@ -18,21 +19,29 @@ export const InvokeChannel = {
   BrowserOpenThreads: 'browser:open-threads',
   BrowserSearchThreads: 'browser:search-threads',
   BrowserStopSearch: 'browser:stop-search',
-  ThreadsList: 'threads:list',
-  ThreadsCreate: 'threads:create',
-  ThreadsUpdateFilters: 'threads:update-filters',
-  ThreadsDelete: 'threads:delete',
-  ThreadsListPosts: 'threads:list-posts',
+  SearchesList: 'searches:list',
+  SearchesCreate: 'searches:create',
+  SearchesUpdateSettings: 'searches:update-settings',
+  SearchesDelete: 'searches:delete',
+  SearchesListPosts: 'searches:list-posts',
   PostsDelete: 'posts:delete',
   PostsRestore: 'posts:restore',
   SettingsGetLanguage: 'settings:get-language',
-  SettingsSetLanguage: 'settings:set-language'
+  SettingsSetLanguage: 'settings:set-language',
+  SettingsGetAppearance: 'settings:get-appearance',
+  SettingsSetAppearance: 'settings:set-appearance',
+  SettingsGetLlmKey: 'settings:get-llm-key',
+  SettingsSetLlmKey: 'settings:set-llm-key'
 } as const
 
 /** Events main pushes to the renderer. */
 export const EventChannel = {
   WindowFocusChanged: 'window:focus-changed',
-  SearchPostsFound: 'search:posts-found'
+  SearchPostsFound: 'search:posts-found',
+  /** The person chose Settings in the app menu. */
+  MenuOpenSettings: 'menu:open-settings',
+  /** The person chose View > Toggle Sidebar. */
+  MenuToggleSidebar: 'menu:toggle-sidebar'
 } as const
 
 export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
@@ -44,23 +53,31 @@ export interface AppInfo {
   platform: NodeJS.Platform
 }
 
+/** Whether an LLM API key is saved. Main never sends the key itself. */
+export interface LlmKeyState {
+  saved: boolean
+}
+
+/** The longest LLM API key main accepts. */
+export const MAX_LLM_KEY_LENGTH = 512
+
 /** Arguments and result of each request. */
 export interface InvokeContract {
   [InvokeChannel.AppGetInfo]: { args: []; result: AppInfo }
   [InvokeChannel.WindowSetTitle]: { args: [title: string]; result: void }
   [InvokeChannel.BrowserOpenThreads]: { args: []; result: void }
   [InvokeChannel.BrowserSearchThreads]: {
-    args: [threadId: string, query: string, filter: SearchFilter, period: TimeRange]
+    args: [searchId: string, query: string, filter: SearchFilter, period: TimeRange]
     /** Resolves once the crawl is stopped. Posts arrive as SearchPostsFound events. */
     result: CrawlSummary
   }
-  [InvokeChannel.BrowserStopSearch]: { args: [threadId: string]; result: void }
-  [InvokeChannel.ThreadsList]: { args: []; result: ThreadRecord[] }
-  /** Returns the existing thread when one has this name, ignoring case. */
-  [InvokeChannel.ThreadsCreate]: { args: [name: string]; result: ThreadRecord }
-  /** Returns a token for PostsRestore, or null when the thread has no such post. */
+  [InvokeChannel.BrowserStopSearch]: { args: [searchId: string]; result: void }
+  [InvokeChannel.SearchesList]: { args: []; result: SearchRecord[] }
+  /** Returns the existing search when one has this name, ignoring case. */
+  [InvokeChannel.SearchesCreate]: { args: [name: string]; result: SearchRecord }
+  /** Returns a token for PostsRestore, or null when the search has no such post. */
   [InvokeChannel.PostsDelete]: {
-    args: [threadId: string, postId: string]
+    args: [searchId: string, postId: string]
     result: string | null
   }
   /** Returns the restored post, or null when it can't be restored. */
@@ -71,11 +88,17 @@ export interface InvokeContract {
     args: [setting: Language | null]
     result: LanguageState
   }
-  /** Stops the thread's crawl, if one is running, and deletes it with its posts. */
-  [InvokeChannel.ThreadsDelete]: { args: [threadId: string]; result: void }
-  [InvokeChannel.ThreadsListPosts]: { args: [threadId: string]; result: SearchResult[] }
-  [InvokeChannel.ThreadsUpdateFilters]: {
-    args: [id: string, filters: ThreadFilters]
+  [InvokeChannel.SettingsGetAppearance]: { args: []; result: Appearance }
+  /** Returns the saved appearance. */
+  [InvokeChannel.SettingsSetAppearance]: { args: [appearance: Appearance]; result: Appearance }
+  [InvokeChannel.SettingsGetLlmKey]: { args: []; result: LlmKeyState }
+  /** Saves the key, encrypted. Pass null to remove it. */
+  [InvokeChannel.SettingsSetLlmKey]: { args: [key: string | null]; result: LlmKeyState }
+  /** Stops the search's crawl, if one is running, and deletes it with its posts. */
+  [InvokeChannel.SearchesDelete]: { args: [searchId: string]; result: void }
+  [InvokeChannel.SearchesListPosts]: { args: [searchId: string]; result: SearchResult[] }
+  [InvokeChannel.SearchesUpdateSettings]: {
+    args: [id: string, filters: SearchSettings]
     result: void
   }
 }
@@ -84,6 +107,8 @@ export interface InvokeContract {
 export interface EventContract {
   [EventChannel.WindowFocusChanged]: { focused: boolean }
   [EventChannel.SearchPostsFound]: PostsFound
+  [EventChannel.MenuOpenSettings]: void
+  [EventChannel.MenuToggleSidebar]: void
 }
 
 export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']

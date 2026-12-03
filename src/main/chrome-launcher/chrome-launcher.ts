@@ -3,7 +3,7 @@ import { access, rm } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { app } from 'electron'
-import { t } from './language'
+import { t } from '../language'
 
 const CHROME_BINARY = 'Google Chrome.app/Contents/MacOS/Google Chrome'
 // How long Chrome gets to start and report its DevTools address.
