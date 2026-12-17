@@ -6,24 +6,62 @@ import { useI18n } from "../i18n";
 const List = styled.ol`
   display: flex;
   flex-direction: column;
-  gap: ${({ theme }) => theme.space(3)};
   margin: 0;
   padding: 0;
   list-style: none;
 `;
 
+// Mirrors a Threads post: an avatar column beside the author, text, and actions.
 const Card = styled.li`
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: ${({ theme }) => theme.space(3)};
+  padding: ${({ theme }) => theme.space(3)} 0;
+
+  & + & {
+    border-top: 1px solid ${({ theme }) => theme.colors.border};
+  }
+`;
+
+const Avatar = styled.span`
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: ${({ theme }) => theme.colors.surface};
+  color: ${({ theme }) => theme.colors.textSecondary};
+  font-size: 15px;
+  font-weight: 600;
+  text-transform: uppercase;
+`;
+
+const Body = styled.div`
   display: flex;
   flex-direction: column;
+  min-width: 0;
+`;
+
+const Byline = styled.div`
+  display: flex;
+  align-items: baseline;
   gap: ${({ theme }) => theme.space(2)};
-  padding: ${({ theme }) => theme.space(4)};
-  border: 1px solid ${({ theme }) => theme.colors.border};
-  border-radius: ${({ theme }) => theme.radius};
-  background: ${({ theme }) => theme.colors.background};
+  min-width: 0;
+`;
+
+const Author = styled.span`
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 `;
 
 const Text = styled.p`
-  margin: 0;
+  margin: 2px 0 0;
+  font-size: 15px;
+  line-height: 1.4;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 `;
@@ -31,42 +69,61 @@ const Text = styled.p`
 const Actions = styled.div`
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: ${({ theme }) => theme.space(2)};
+  gap: ${({ theme }) => theme.space(1)};
+  /* Pull the first icon's padding out so its glyph lines up with the text. */
+  margin: ${({ theme }) => theme.space(1.5)}
+    0 -${({ theme }) => theme.space(1.5)} -8px;
 `;
 
-const DeleteButton = styled.button`
+const iconButton = `
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-left: auto;
+  width: 36px;
+  height: 36px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: 50%;
   background: transparent;
-  color: ${({ theme }) => theme.colors.textSecondary};
   cursor: pointer;
+`;
+
+const IconLink = styled.a`
+  ${iconButton}
+  color: ${({ theme }) => theme.colors.text};
 
   &:hover {
     background: ${({ theme }) => theme.colors.surface};
-    color: ${({ theme }) => theme.colors.text};
   }
 
   &:focus-visible {
     outline: 2px solid ${({ theme }) => theme.colors.accent};
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 `;
 
-function TrashIcon() {
+const DeleteButton = styled.button`
+  ${iconButton}
+  color: ${({ theme }) => theme.colors.text};
+
+  &:hover {
+    background: ${({ theme }) => theme.colors.surface};
+    color: ${({ theme }) => theme.colors.danger};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.accent};
+    outline-offset: -2px;
+  }
+`;
+
+function Icon({ d }: { d: string }) {
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
       <path
-        d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5M6.8 7v4M9.2 7v4"
+        d={d}
         fill="none"
         stroke="currentColor"
-        strokeWidth="1.3"
+        strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -74,17 +131,46 @@ function TrashIcon() {
   );
 }
 
-const Link = styled.a`
-  align-self: flex-start;
-  font-size: 13px;
-  color: ${({ theme }) => theme.colors.accent};
+/** A paper plane, like the share icon on a Threads post. */
+const OPEN_ICON = "M17.5 2.5 8.6 11.4M17.5 2.5l-5.6 15-3.3-6.1-6.1-3.3 15-5.6Z";
+const TRASH_ICON =
+  "M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 9v4.5M11.5 9v4.5";
 
-  &:focus-visible {
-    outline: 2px solid ${({ theme }) => theme.colors.accent};
-    outline-offset: 2px;
-    border-radius: 2px;
+/** The author's username from a post link such as `/@name/post/…`, or null. */
+function authorOf(url: string | null): string | null {
+  if (!url) return null;
+  try {
+    return new URL(url).pathname.match(/^\/@([^/]+)/)?.[1] ?? null;
+  } catch {
+    return null;
   }
-`;
+}
+
+/**
+ * How long ago `date` was, as compactly as Threads shows it: "5 min. ago",
+ * "3 hr. ago", or the date itself once it's more than a week old.
+ */
+function formatAge(date: Date, language: string, now = Date.now()): string {
+  const seconds = Math.round((date.getTime() - now) / 1000);
+  const relative = new Intl.RelativeTimeFormat(language, {
+    style: "narrow",
+    numeric: "auto",
+  });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["second", 60],
+    ["minute", 60],
+    ["hour", 24],
+    ["day", 7],
+  ];
+  let value = seconds;
+  for (const [unit, size] of units) {
+    if (Math.abs(value) < size) return relative.format(value, unit);
+    value = Math.trunc(value / size);
+  }
+  return new Intl.DateTimeFormat(language, { dateStyle: "medium" }).format(
+    date,
+  );
+}
 
 const Header = styled.p`
   margin: 0;
@@ -93,7 +179,8 @@ const Header = styled.p`
 `;
 
 const Published = styled.time`
-  font-size: 13px;
+  flex: none;
+  font-size: 15px;
   color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
@@ -125,16 +212,22 @@ export function SearchResults({
   onDelete,
 }: SearchResultsProps) {
   const { t, language } = useI18n();
-  const dateFormat = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeStyle: "short" });
+  const dateFormat = new Intl.DateTimeFormat(language, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
 
-  function deletePost(event: MouseEvent<HTMLButtonElement>, post: SearchResult) {
+  function deletePost(
+    event: MouseEvent<HTMLButtonElement>,
+    post: SearchResult,
+  ) {
     // Keyboard users keep their place: focus moves to the next post's delete
     // button, or the previous one at the end of the list.
     const button = event.currentTarget;
     const card = button.closest("li");
-    const neighbor = (card?.nextElementSibling ?? card?.previousElementSibling)?.querySelector<HTMLButtonElement>(
-      "button[data-delete]",
-    );
+    const neighbor = (
+      card?.nextElementSibling ?? card?.previousElementSibling
+    )?.querySelector<HTMLButtonElement>("button[data-delete]");
     const fromKeyboard = button.matches(":focus-visible");
     onDelete(post);
     if (fromKeyboard) requestAnimationFrame(() => neighbor?.focus());
@@ -145,10 +238,14 @@ export function SearchResults({
   }
   if (!results?.length) {
     if (crawling) {
-      return <Message aria-busy="true">{t.results.waiting(searchName)}</Message>;
+      return (
+        <Message aria-busy="true">{t.results.waiting(searchName)}</Message>
+      );
     }
     if (results === null) {
-      return <Message aria-busy="true">{t.results.loading(searchName)}</Message>;
+      return (
+        <Message aria-busy="true">{t.results.loading(searchName)}</Message>
+      );
     }
     if (hiddenCount > 0) {
       return <Message>{t.results.noneInRange(searchName)}</Message>;
@@ -160,35 +257,56 @@ export function SearchResults({
     <>
       {/* Not a live region: the count changes too often to announce. */}
       <Header>
-        {crawling ? t.results.crawling(results.length) : t.results.count(results.length)}
+        {crawling
+          ? t.results.crawling(results.length)
+          : t.results.count(results.length)}
       </Header>
-      {hiddenCount > 0 && <Header>{t.results.hidden(hiddenCount)}</Header>}      <List aria-label={t.results.listLabel(searchName)} aria-busy={crawling}>
-        {results.map((result) => (
-          <Card key={result.id}>
-            {result.publishedAt && (
-              <Published dateTime={result.publishedAt}>
-                {dateFormat.format(new Date(result.publishedAt))}
-              </Published>
-            )}
-            <Text>{result.text || t.results.noText}</Text>
-            <Actions>
-              {result.url && (
-                <Link href={result.url} target="_blank" rel="noreferrer">
-                  {t.results.openPost}
-                </Link>
-              )}
-              <DeleteButton
-                type="button"
-                data-delete
-                aria-label={t.results.deletePost}
-                title={t.results.deletePost}
-                onClick={(event) => deletePost(event, result)}
-              >
-                <TrashIcon />
-              </DeleteButton>
-            </Actions>
-          </Card>
-        ))}
+      {hiddenCount > 0 && <Header>{t.results.hidden(hiddenCount)}</Header>}
+      <List aria-label={t.results.listLabel(searchName)} aria-busy={crawling}>
+        {results.map((result) => {
+          const author = authorOf(result.url);
+          return (
+            <Card key={result.id}>
+              <Avatar aria-hidden="true">{author?.[0] ?? "?"}</Avatar>
+              <Body>
+                <Byline>
+                  {author && <Author>{author}</Author>}
+                  {result.publishedAt && (
+                    <Published
+                      dateTime={result.publishedAt}
+                      title={dateFormat.format(new Date(result.publishedAt))}
+                    >
+                      {formatAge(new Date(result.publishedAt), language)}
+                    </Published>
+                  )}
+                </Byline>
+                <Text>{result.text || t.results.noText}</Text>
+                <Actions>
+                  {result.url && (
+                    <IconLink
+                      href={result.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label={t.results.openPost}
+                      title={t.results.openPost}
+                    >
+                      <Icon d={OPEN_ICON} />
+                    </IconLink>
+                  )}
+                  <DeleteButton
+                    type="button"
+                    data-delete
+                    aria-label={t.results.deletePost}
+                    title={t.results.deletePost}
+                    onClick={(event) => deletePost(event, result)}
+                  >
+                    <Icon d={TRASH_ICON} />
+                  </DeleteButton>
+                </Actions>
+              </Body>
+            </Card>
+          );
+        })}
       </List>
     </>
   );
