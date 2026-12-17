@@ -25,6 +25,12 @@
     "files": [
       "out/**/*"
     ],
+    "publish": {
+      "provider": "github",
+      "owner": "rilexus",
+      "repo": "threads",
+      "releaseType": "draft"
+    },
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"
     ],
