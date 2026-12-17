@@ -22,10 +22,79 @@ const RESULT_SELECTOR = '[data-pagelet^="threads_search_results_"]'
 const POLL_INTERVAL = 200
 // How long to wait before trying again after a crawl step fails.
 const RETRY_DELAY = 1_000
-// The label of the like button's icon on a post you haven't liked. A liked
-// post's icon says "Unlike" instead. Threads labels the icon in its own
-// interface language, so this only finds the button when Threads shows English.
-const LIKE_LABEL = 'Like'
+// The titles of a post's like and reply icons, which Threads puts in each
+// icon's <title> element. A liked post's like icon says "Unlike". Threads
+// writes them in its interface language, so the counts and liking only work
+// when Threads shows English.
+const LIKE_TITLE = 'Like'
+const UNLIKE_TITLE = 'Unlike'
+const REPLY_TITLE = 'Reply'
+
+/**
+ * Functions that run in the page, shared by the expressions that read and like
+ * posts. A search result can also show a reply under its post, so they look
+ * only at the result's first post.
+ */
+const PAGE_HELPERS = `
+  const selector = ${JSON.stringify(RESULT_SELECTOR)};
+  const postTime = 'a[href*="/post/"] time';
+
+  /** Every result on the page, skipping results nested in another result. */
+  function topResults() {
+    return [...document.querySelectorAll(selector)]
+      .filter((element) => !element.parentElement?.closest(selector));
+  }
+
+  /**
+   * The element holding only the result's first post: the widest ancestor of
+   * its time element that doesn't reach a second post. Null while it loads.
+   */
+  function firstPost(result) {
+    const time = result.querySelector(postTime);
+    if (!time) return null;
+    let post = time;
+    while (post !== result && post.parentElement.querySelectorAll(postTime).length === 1) {
+      post = post.parentElement;
+    }
+    return post;
+  }
+
+  /** The button around the post's icon with one of these titles, or null. */
+  function iconButton(post, titles) {
+    const title = [...post.querySelectorAll('svg title')]
+      .find((element) => titles.includes(element.textContent));
+    return title?.closest('[role="button"]') ?? null;
+  }
+
+  /** The text of \`node\`, leaving out buttons inside it, such as Translate. */
+  function textWithoutButtons(node) {
+    let text = '';
+    for (const child of node.childNodes) {
+      if (child.nodeType === Node.TEXT_NODE) text += child.textContent;
+      else if (child.nodeName === 'BR') text += '\\n';
+      else if (child.nodeType === Node.ELEMENT_NODE && !child.matches('[role="button"]')) {
+        text += textWithoutButtons(child);
+      }
+    }
+    return text;
+  }
+
+  /**
+   * The post's text: its body, and "Replying to" for a reply. Leaves out the
+   * author and time, which are links, and buttons with their counts.
+   */
+  function postText(post) {
+    return [...post.querySelectorAll('span[dir="auto"]')]
+      .filter((span) =>
+        !span.parentElement.closest('span[dir="auto"]') &&
+        !span.closest('a') &&
+        !span.closest('[role="button"]') &&
+        !span.querySelector('time'))
+      .map((span) => textWithoutButtons(span).trim())
+      .filter(Boolean)
+      .join('\\n');
+  }
+`
 
 // One connection to the app's Chrome, shared by every request. Requests that
 // arrive while it connects, or while Chrome starts, wait for the same attempt.
@@ -154,37 +223,71 @@ async function waitForResults(page: Page, signal: AbortSignal): Promise<void> {
   }
 }
 
-/** Reads every result on the page, skipping results nested in another result. */
+interface RawResult {
+  text: unknown
+  url: unknown
+  publishedAt: unknown
+  likes: unknown
+  replies: unknown
+}
+
+/**
+ * Reads the first post of every result on the page. Results that are still
+ * loading, with no post link and no text, are left out.
+ */
 function readResults(page: Page): Promise<SearchResult[]> {
-  return evaluate<{ text: unknown; url: string | null; publishedAt: unknown }[]>(
+  return evaluate<RawResult[]>(
     page,
     `(() => {
-      const selector = ${JSON.stringify(RESULT_SELECTOR)};
-      return [...document.querySelectorAll(selector)]
-        .filter((element) => !element.parentElement?.closest(selector))
-        .map((element) => {
-          const post = element.querySelector('a[href*="/post/"]');
-          const time = element.querySelector('time[datetime]');
-          return {
-            text: element.innerText.trim(),
-            url: post ? post.href : null,
-            publishedAt: time ? time.getAttribute('datetime') : null,
-          };
-        });
+      ${PAGE_HELPERS}
+      const countText = (post, titles) => iconButton(post, titles)?.innerText.trim() ?? null;
+      return topResults().flatMap((result) => {
+        const post = firstPost(result);
+        if (!post) return [];
+        const link = post.querySelector('a[href*="/post/"]');
+        const time = post.querySelector('time[datetime]');
+        return [{
+          text: postText(post),
+          url: link ? link.href : null,
+          publishedAt: time ? time.getAttribute('datetime') : null,
+          likes: countText(post, ${JSON.stringify([LIKE_TITLE, UNLIKE_TITLE])}),
+          replies: countText(post, ${JSON.stringify([REPLY_TITLE])}),
+        }];
+      });
     })()`
   ).then((results) =>
-    results.map(({ text, url, publishedAt }) => {
+    results.flatMap(({ text, url, publishedAt, likes, replies }) => {
       // The page is untrusted, so check what it returned.
-      const safeUrl = isSearchesUrl(url) ? url : null
+      const safeUrl = typeof url === 'string' && isSearchesUrl(url) ? url : null
       const safeText = String(text ?? '')
-      return {
-        id: safeUrl ?? `text:${safeText}`,
-        text: safeText,
-        url: safeUrl,
-        publishedAt: toIsoDate(publishedAt)
-      }
+      if (!safeUrl && !safeText) return []
+      return [
+        {
+          id: safeUrl ?? `text:${safeText}`,
+          text: safeText,
+          url: safeUrl,
+          publishedAt: toIsoDate(publishedAt),
+          likeCount: parseCount(likes),
+          replyCount: parseCount(replies)
+        }
+      ]
     })
   )
+}
+
+/**
+ * A count as Threads shows it, such as "", "7", "1,234", "1.2K", or "3M", as a
+ * number. Threads shows no number for zero. Null when there's no such button
+ * or the text isn't a count.
+ */
+export function parseCount(value: unknown): number | null {
+  if (typeof value !== 'string') return null
+  const text = value.trim().replace(/,/g, '')
+  if (text === '') return 0
+  const match = /^(\d+(?:\.\d+)?)([KMB]?)$/i.exec(text)
+  if (!match) return null
+  const scale = { '': 1, K: 1e3, M: 1e6, B: 1e9 }[match[2].toUpperCase() as '' | 'K' | 'M' | 'B']
+  return Math.round(Number(match[1]) * scale)
 }
 
 /** The date as an ISO 8601 string, or null when it isn't a valid date. */
@@ -214,15 +317,14 @@ async function likePost(page: Page, url: string, signal: AbortSignal): Promise<b
   const target = await evaluate<{ x: number; y: number } | null>(
     page,
     `(() => {
-      const selector = ${JSON.stringify(RESULT_SELECTOR)};
+      ${PAGE_HELPERS}
       const url = ${JSON.stringify(url)};
-      const result = [...document.querySelectorAll(selector)]
-        .filter((element) => !element.parentElement?.closest(selector))
-        .find((element) => element.querySelector('a[href*="/post/"]')?.href === url);
-      if (!result) return null;
-      // Liked posts show the unlike label instead, so they're skipped.
-      const icon = result.querySelector('svg[aria-label=${JSON.stringify(LIKE_LABEL)}]');
-      const button = icon?.closest('[role="button"]') ?? icon;
+      const post = topResults()
+        .map(firstPost)
+        .find((post) => post?.querySelector('a[href*="/post/"]')?.href === url);
+      if (!post) return null;
+      // A liked post's icon is titled "Unlike" instead, so it's skipped.
+      const button = iconButton(post, ${JSON.stringify([LIKE_TITLE])});
       if (!button) return null;
       button.scrollIntoView({ block: 'center' });
       const rect = button.getBoundingClientRect();

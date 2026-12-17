@@ -88,6 +88,10 @@ export interface SearchResult {
   url: string | null
   /** When the post was published, as an ISO 8601 string, or null when the page doesn't say. */
   publishedAt: string | null
+  /** How many likes the post had when it was found, or null when the page didn't say. */
+  likeCount: number | null
+  /** How many replies the post had when it was found, or null when the page didn't say. */
+  replyCount: number | null
   /**
    * The classification of a saved post, or null when it wasn't classified:
    * its search had no preference, or the agent failed. Posts read from the

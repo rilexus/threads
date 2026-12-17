@@ -97,6 +97,20 @@ export const ru: Messages = {
     listLabel: (name) => `Посты для ${name}`,
     noText: 'У этого результата нет текста.',
     openPost: 'Открыть пост',
+    likes: (count) =>
+      plural('ru', count, {
+        one: `${count} отметка «Нравится»`,
+        few: `${count} отметки «Нравится»`,
+        many: `${count} отметок «Нравится»`,
+        other: `${count} отметки «Нравится»`,
+      }),
+    replies: (count) =>
+      plural('ru', count, {
+        one: `${count} ответ`,
+        few: `${count} ответа`,
+        many: `${count} ответов`,
+        other: `${count} ответа`,
+      }),
     // "Скрыто старых постов: N" avoids agreeing the words with the number.
     hidden: (count) => `Скрыто старых постов: ${count}`,
     noneInRange: (name) =>

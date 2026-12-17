@@ -93,6 +93,9 @@ export const en = {
     listLabel: (name: string) => `Posts for ${name}`,
     noText: 'This result has no text.',
     openPost: 'Open post',
+    likes: (count: number) => plural('en', count, { one: `${count} like`, other: `${count} likes` }),
+    replies: (count: number) =>
+      plural('en', count, { one: `${count} reply`, other: `${count} replies` }),
     hidden: (count: number) =>
       plural('en', count, {
         one: `${count} older post hidden`,

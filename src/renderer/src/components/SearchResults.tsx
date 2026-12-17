@@ -101,6 +101,22 @@ const IconLink = styled.a`
   }
 `;
 
+// A count beside its icon, as Threads shows likes and replies. It's read-only,
+// so it has no hover or pointer, unlike the buttons beside it.
+const Stat = styled.span`
+  display: inline-flex;
+  align-items: center;
+  gap: ${({ theme }) => theme.space(1)};
+  height: 36px;
+  min-width: 36px;
+  padding: 0 ${({ theme }) => theme.space(2)};
+  box-sizing: border-box;
+  justify-content: center;
+  color: ${({ theme }) => theme.colors.textSecondary};
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+`;
+
 const DeleteButton = styled.button`
   ${iconButton}
   color: ${({ theme }) => theme.colors.text};
@@ -133,6 +149,11 @@ function Icon({ d }: { d: string }) {
 
 /** A paper plane, like the share icon on a Threads post. */
 const OPEN_ICON = "M17.5 2.5 8.6 11.4M17.5 2.5l-5.6 15-3.3-6.1-6.1-3.3 15-5.6Z";
+const HEART_ICON =
+  "M10 16.5S3 12.3 3 7.6A3.6 3.6 0 0 1 10 6a3.6 3.6 0 0 1 7 1.6c0 4.7-7 8.9-7 8.9Z";
+/** A speech bubble, like the reply icon on a Threads post. */
+const REPLY_ICON =
+  "M16.8 13.2A7.5 7.5 0 1 0 13.6 16.6L17.5 17.5 16.8 13.2Z";
 const TRASH_ICON =
   "M3.5 5.5h13M8 5.5V3.5h4v2M5.5 5.5l.8 11h7.4l.8-11M8.5 9v4.5M11.5 9v4.5";
 
@@ -216,6 +237,23 @@ export function SearchResults({
     dateStyle: "medium",
     timeStyle: "short",
   });
+  // Short counts, such as "1.2K", as Threads shows them.
+  const countFormat = new Intl.NumberFormat(language, {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  });
+
+  /** A count with its icon, or nothing when the page didn't give the count. */
+  function stat(count: number | null, icon: string, label: (count: number) => string) {
+    if (count === null) return null;
+    const name = label(count);
+    return (
+      <Stat role="img" aria-label={name} title={name}>
+        <Icon d={icon} />
+        {count > 0 && <span aria-hidden="true">{countFormat.format(count)}</span>}
+      </Stat>
+    );
+  }
 
   function deletePost(
     event: MouseEvent<HTMLButtonElement>,
@@ -282,6 +320,8 @@ export function SearchResults({
                 </Byline>
                 <Text>{result.text || t.results.noText}</Text>
                 <Actions>
+                  {stat(result.likeCount, HEART_ICON, t.results.likes)}
+                  {stat(result.replyCount, REPLY_ICON, t.results.replies)}
                   {result.url && (
                     <IconLink
                       href={result.url}

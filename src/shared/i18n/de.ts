@@ -94,6 +94,9 @@ export const de: Messages = {
     listLabel: (name) => `Beiträge für ${name}`,
     noText: 'Dieser Treffer hat keinen Text.',
     openPost: 'Beitrag öffnen',
+    likes: (count) => `${count}-mal „Gefällt mir“`,
+    replies: (count) =>
+      plural('de', count, { one: `${count} Antwort`, other: `${count} Antworten` }),
     hidden: (count) =>
       plural('de', count, {
         one: `${count} älterer Beitrag ausgeblendet`,

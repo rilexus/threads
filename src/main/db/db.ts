@@ -18,14 +18,24 @@ function getDatabase(): Database.Database {
   return db
 }
 
-// Bump this when the schema changes. Until the app needs to keep data across
-// schema changes, an older database is dropped and created again.
-const SCHEMA_VERSION = 7
+// Bump this when the schema changes, and add a step to `migrate` that brings
+// the previous version up to it. Databases older than version 7 are dropped
+// and created again.
+const SCHEMA_VERSION = 8
 
 /** Brings the schema up to SCHEMA_VERSION. Runs in a transaction. */
 function migrate(database: Database.Database): void {
   const version = database.pragma('user_version', { simple: true }) as number
   if (version >= SCHEMA_VERSION) return
+
+  if (version === 7) {
+    database.exec(`
+      ALTER TABLE posts ADD COLUMN like_count INTEGER;
+      ALTER TABLE posts ADD COLUMN reply_count INTEGER;
+    `)
+    database.pragma(`user_version = ${SCHEMA_VERSION}`)
+    return
+  }
 
   // Drop the tables from older schemas. Settings stay: their shape hasn't
   // changed.
@@ -65,6 +75,10 @@ function migrate(database: Database.Database): void {
       text TEXT NOT NULL,
       -- When the post was published, from the page. Null when the page doesn't say.
       published_at TEXT,
+      -- The like and reply counts when the post was found. Null when the page
+      -- didn't say.
+      like_count INTEGER,
+      reply_count INTEGER,
       found_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       -- The classification agent's answer: 1 when the post fits the preference,
       -- and null when it wasn't classified. Posts that don't fit aren't saved.
@@ -165,6 +179,8 @@ export function toSearchResult(row: PostRow): SearchResult {
     text: row.text,
     url: row.url,
     publishedAt: row.published_at,
+    likeCount: row.like_count,
+    replyCount: row.reply_count,
     match:
       row.match === null || row.match_preference === null
         ? null
@@ -196,12 +212,12 @@ export function savePosts(
   const insert = database.prepare(`
     INSERT OR IGNORE INTO posts
       (search_id, search_query, search_filter, post_key, url, text, published_at,
-       match, match_preference, match_reason)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       like_count, reply_count, match, match_preference, match_reason)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `)
   const insertAll = database.transaction((items: SearchResult[]) =>
     items.filter(
-      ({ id, url, text, publishedAt, match }) =>
+      ({ id, url, text, publishedAt, likeCount, replyCount, match }) =>
         insert.run(
           searchId,
           query,
@@ -210,6 +226,8 @@ export function savePosts(
           url,
           text,
           publishedAt,
+          likeCount,
+          replyCount,
           match ? (match.matches ? 1 : 0) : null,
           match?.preference ?? null,
           match?.reason ?? null
@@ -235,6 +253,8 @@ export interface PostRow {
   url: string | null
   text: string
   published_at: string | null
+  like_count: number | null
+  reply_count: number | null
   found_at: string
   match: number | null
   match_preference: string | null
@@ -266,8 +286,8 @@ export function deletePost(searchId: string, postKey: string): PostRow | undefin
 export function restorePost(row: PostRow): boolean {
   const database = getDatabase()
   const columns =
-    'search_id, search_query, search_filter, post_key, url, text, published_at, found_at, ' +
-    'match, match_preference, match_reason'
+    'search_id, search_query, search_filter, post_key, url, text, published_at, ' +
+    'like_count, reply_count, found_at, match, match_preference, match_reason'
   const values = [
     row.search_id,
     row.search_query,
@@ -276,6 +296,8 @@ export function restorePost(row: PostRow): boolean {
     row.url,
     row.text,
     row.published_at,
+    row.like_count,
+    row.reply_count,
     row.found_at,
     row.match,
     row.match_preference,
