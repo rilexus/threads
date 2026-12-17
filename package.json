@@ -13,6 +13,8 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "dist:mac": "npm run build && electron-builder --mac",
     "dist:win": "npm run build && electron-builder --win -c.npmRebuild=false",
+    "release": "npm version -m \"Release v%s\"",
+    "postversion": "git push --follow-tags",
     "postinstall": "electron-rebuild -f -o better-sqlite3",
     "test:e2e": "electron-vite build && playwright test"
   },

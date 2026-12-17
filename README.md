@@ -88,6 +88,7 @@ The tab also shows the app's version and the Electron, Chromium, and Node.js ver
 | `npm run typecheck` | Type-checks the main, preload, and renderer code. |
 | `npm run dist:mac` | Builds the app and packages it as `dist/Threads-<version>-arm64.dmg`. |
 | `npm run dist:win` | Builds the app and packages it as `dist/Threads Setup <version>.exe`. |
+| `npm run release <patch\|minor\|major>` | Bumps the version, tags it, and pushes it, which starts the release workflow. |
 
 ## Package for macOS
 
@@ -132,13 +133,16 @@ The [Release](.github/workflows/release.yml) workflow builds the macOS and Windo
 GitHub-hosted runners and uploads them to a draft release on GitHub. Each runner compiles
 `better-sqlite3` for its own platform.
 
-1. Change `version` in `package.json`, for example to `0.2.0`, and commit the change.
-2. Create a tag that matches the version, and push it:
+1. Switch to `main`, and make sure it's up to date and has no uncommitted changes.
+2. Run the release script with the part of the version to increase, `patch`, `minor`, or `major`:
 
    ```sh
-   git tag v0.2.0
-   git push origin v0.2.0
+   npm run release patch
    ```
+
+   The script increases `version` in `package.json` and `package-lock.json`, for example from
+   `0.1.0` to `0.1.1`. It commits the change as `Release v0.1.1`, creates the tag `v0.1.1`, and
+   pushes the commit and the tag.
 
 3. Wait for both jobs of the **Release** workflow to finish on the repository's **Actions** tab.
 4. On the repository's **Releases** page, open the draft release, add release notes, and click
