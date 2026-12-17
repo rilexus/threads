@@ -18,6 +18,7 @@ const Main = styled.main`
   height: 100%;
   overflow-y: auto;
   padding: ${({ theme }) => `${theme.space(6)} ${theme.space(8)}`};
+  background: ${({ theme }) => theme.colors.background};
 
   @media (max-width: 900px) {
     padding: ${({ theme }) => `${theme.space(5)} ${theme.space(5)}`};

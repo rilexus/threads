@@ -26,7 +26,7 @@ const Aside = styled.aside<{ $collapsed: boolean; $resizing: boolean }>`
   overflow-y: auto;
   padding: ${({ theme }) => theme.space(4)};
   border-left: 1px solid ${({ theme }) => theme.colors.border};
-  background: ${({ theme }) => theme.colors.surface};
+  background: ${({ theme }) => theme.colors.sidebar};
   /* The width follows the pointer while it's dragged. */
   transition: ${({ $resizing }) => ($resizing ? "none" : "width 150ms ease")};
 

@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, shell } from 'electron'
-import { applySavedAppearance, getBackgroundColor } from './appearance'
+import { applySavedAppearance, getBackgroundColor, translucentWindow } from './appearance'
 import { disconnectChrome } from './chrome'
 import { closeDatabase } from './db'
 import { EventChannel } from '../shared/ipc'
@@ -23,6 +23,14 @@ function createWindow(): void {
     minHeight: 360,
     show: false,
     backgroundColor: getBackgroundColor(),
+    // macOS draws its translucent sidebar material behind the whole window.
+    // The renderer paints the center column opaque, so only the side columns
+    // show it. It follows Reduce Transparency and the light or dark
+    // appearance, and turns flat while the window is inactive.
+    ...(translucentWindow && {
+      vibrancy: 'sidebar' as const,
+      visualEffectState: 'followWindow' as const
+    }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

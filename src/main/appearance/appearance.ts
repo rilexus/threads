@@ -13,8 +13,15 @@ export function getAppearance(): Appearance {
   return isAppearance(value) ? value : Appearance.System
 }
 
+/**
+ * On macOS the window is clear, so its sidebar material shows behind the
+ * renderer's translucent side columns.
+ */
+export const translucentWindow = process.platform === 'darwin'
+
 /** The window background for the current appearance. */
 export function getBackgroundColor(): string {
+  if (translucentWindow) return '#00000000'
   return nativeTheme.shouldUseDarkColors ? backgroundColor.dark : backgroundColor.light
 }
 

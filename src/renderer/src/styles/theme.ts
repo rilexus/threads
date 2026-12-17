@@ -2,6 +2,11 @@ export interface Theme {
   colors: {
     background: string
     surface: string
+    /**
+     * The side columns' background. On macOS it's clear, so the window's
+     * translucent sidebar material shows through.
+     */
+    sidebar: string
     text: string
     textSecondary: string
     border: string
@@ -21,6 +26,9 @@ export interface Theme {
   space: (multiplier: number) => string
 }
 
+// macOS gives the window a translucent sidebar material. See src/main/index.ts.
+export const translucentSidebars = window.api.platform === 'darwin'
+
 const base = {
   font: {
     family:
@@ -37,6 +45,7 @@ export const lightTheme: Theme = {
   colors: {
     background: '#ffffff',
     surface: '#f5f5f7',
+    sidebar: translucentSidebars ? 'transparent' : '#f5f5f7',
     text: '#1d1d1f',
     textSecondary: '#5f5f66',
     border: '#d2d2d7',
@@ -53,6 +62,7 @@ export const darkTheme: Theme = {
   colors: {
     background: '#1c1c1e',
     surface: '#2c2c2e',
+    sidebar: translucentSidebars ? 'transparent' : '#2c2c2e',
     text: '#f5f5f7',
     textSecondary: '#aeaeb2',
     border: '#3a3a3c',

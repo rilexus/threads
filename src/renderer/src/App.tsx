@@ -29,6 +29,7 @@ const Center = styled.div`
   flex: 1;
   min-width: 0;
   height: 100%;
+  background: ${({ theme }) => theme.colors.background};
 `;
 
 const Main = styled.main`

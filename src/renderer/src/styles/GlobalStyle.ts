@@ -1,4 +1,5 @@
 import { createGlobalStyle } from 'styled-components'
+import { translucentSidebars } from './theme'
 
 export const GlobalStyle = createGlobalStyle`
   *, *::before, *::after {
@@ -11,7 +12,9 @@ export const GlobalStyle = createGlobalStyle`
   }
 
   body {
-    background: ${({ theme }) => theme.colors.background};
+    /* Clear on macOS, so the side columns show the window's material. The
+       columns between them paint their own background. */
+    background: ${({ theme }) => (translucentSidebars ? 'transparent' : theme.colors.background)};
     color: ${({ theme }) => theme.colors.text};
     font-family: ${({ theme }) => theme.font.family};
     font-size: 15px;
