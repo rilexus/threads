@@ -22,6 +22,10 @@ const RESULT_SELECTOR = '[data-pagelet^="threads_search_results_"]'
 const POLL_INTERVAL = 200
 // How long to wait before trying again after a crawl step fails.
 const RETRY_DELAY = 1_000
+// The label of the like button's icon on a post you haven't liked. A liked
+// post's icon says "Unlike" instead. Threads labels the icon in its own
+// interface language, so this only finds the button when Threads shows English.
+const LIKE_LABEL = 'Like'
 
 // One connection to the app's Chrome, shared by every request. Requests that
 // arrive while it connects, or while Chrome starts, wait for the same attempt.
@@ -200,6 +204,77 @@ function isSearchesUrl(url: string | null): url is string {
   }
 }
 
+/**
+ * Likes the post that `url` links to, if it's on the page and not liked yet.
+ * It scrolls the post's like button into view and clicks it with the mouse.
+ *
+ * @returns Whether it clicked the like button.
+ */
+async function likePost(page: Page, url: string, signal: AbortSignal): Promise<boolean> {
+  const target = await evaluate<{ x: number; y: number } | null>(
+    page,
+    `(() => {
+      const selector = ${JSON.stringify(RESULT_SELECTOR)};
+      const url = ${JSON.stringify(url)};
+      const result = [...document.querySelectorAll(selector)]
+        .filter((element) => !element.parentElement?.closest(selector))
+        .find((element) => element.querySelector('a[href*="/post/"]')?.href === url);
+      if (!result) return null;
+      // Liked posts show the unlike label instead, so they're skipped.
+      const icon = result.querySelector('svg[aria-label=${JSON.stringify(LIKE_LABEL)}]');
+      const button = icon?.closest('[role="button"]') ?? icon;
+      if (!button) return null;
+      button.scrollIntoView({ block: 'center' });
+      const rect = button.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    })()`
+  )
+  if (!target) return false
+
+  // Give the page a moment to settle after scrolling, then click like a person.
+  await sleep(300 + Math.random() * 500, signal)
+  const x = target.x + (Math.random() - 0.5) * 4
+  const y = target.y + (Math.random() - 0.5) * 4
+  await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+  await sleep(80 + Math.random() * 120, signal)
+  await page.send('Input.dispatchMouseEvent', {
+    type: 'mousePressed',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1
+  })
+  await sleep(40 + Math.random() * 80, signal)
+  await page.send('Input.dispatchMouseEvent', {
+    type: 'mouseReleased',
+    x,
+    y,
+    button: 'left',
+    clickCount: 1
+  })
+  return true
+}
+
+/**
+ * Likes each post the classifier said fits the search's preference. A post
+ * that can't be liked, for example because it scrolled away, is skipped.
+ */
+async function likeMatchingPosts(
+  page: Page,
+  posts: SearchResult[],
+  signal: AbortSignal
+): Promise<void> {
+  for (const post of posts) {
+    if (post.match?.matches !== true || !post.url) continue
+    try {
+      if (await likePost(page, post.url, signal)) await sleep(500 + Math.random() * 1_000, signal)
+    } catch (error) {
+      if (signal.aborted) throw error
+    }
+  }
+}
+
 /** Opens Threads in a new tab of the Chrome window you have open. */
 export async function openThreadsInChrome(): Promise<void> {
   await openInChrome(THREADS_URL)
@@ -262,6 +337,9 @@ export async function crawlThreadsInChrome(
           const added = savePosts(searchId, query, filter, kept)
           saved += added.length
           if (added.length > 0) onPosts(added)
+          // Like the new posts that fit the preference. Posts the search
+          // already had were liked when it first saved them.
+          await likeMatchingPosts(page, added, signal)
         }
 
         await abortable(scrollLikeAPerson(page), signal)
