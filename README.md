@@ -126,6 +126,27 @@ settings are in `build.win` and `build.nsis` in `package.json`.
   certificate. For how to set it up, see electron-builder's
   [Windows code signing](https://www.electron.build/code-signing-win) guide.
 
+## Publish a release
+
+The [Release](.github/workflows/release.yml) workflow builds the macOS and Windows installers on
+GitHub-hosted runners and uploads them to a draft release on GitHub. Each runner compiles
+`better-sqlite3` for its own platform.
+
+1. Change `version` in `package.json`, for example to `0.2.0`, and commit the change.
+2. Create a tag that matches the version, and push it:
+
+   ```sh
+   git tag v0.2.0
+   git push origin v0.2.0
+   ```
+
+3. Wait for both jobs of the **Release** workflow to finish on the repository's **Actions** tab.
+4. On the repository's **Releases** page, open the draft release, add release notes, and click
+   **Publish release**.
+
+The workflow fails if the tag doesn't match the version in `package.json`. To build a release
+again, delete the draft release and the tag, and then push the tag again.
+
 ## How it works
 
 The app has the usual three Electron parts:
