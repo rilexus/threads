@@ -123,7 +123,7 @@ export const ru: Messages = {
   },
   errors: {
     chromeNotFound:
-      'Не удалось найти Google Chrome. Установите Chrome в папку «Программы» и повторите попытку.',
+      'Не удалось найти Google Chrome. Установите Chrome и повторите попытку.',
     chromeLaunchFailed: 'Не удалось запустить Chrome. Повторите попытку.',
     chromeConnectFailed: (port) =>
       `Не удалось подключиться к Chrome через порт ${port}. Закройте окно Chrome, открытое приложением, и повторите попытку.`,

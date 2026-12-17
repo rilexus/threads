@@ -7,6 +7,13 @@ import { EventChannel } from '../shared/ipc'
 import { registerIpcHandlers, send } from './ipc'
 import { buildAppMenu } from './menu'
 
+// End-to-end tests point the app at a temporary folder, so each test starts
+// with an empty database and never touches your own data. Set before anything
+// reads `userData`.
+if (process.env['THREADS_USER_DATA']) {
+  app.setPath('userData', process.env['THREADS_USER_DATA'])
+}
+
 function createWindow(): void {
   const window = new BrowserWindow({
     width: 1000,

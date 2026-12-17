@@ -12,7 +12,9 @@
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json",
     "typecheck": "npm run typecheck:node && npm run typecheck:web",
     "dist:mac": "npm run build && electron-builder --mac",
-    "postinstall": "electron-rebuild -f -o better-sqlite3"
+    "dist:win": "npm run build && electron-builder --win -c.npmRebuild=false",
+    "postinstall": "electron-rebuild -f -o better-sqlite3",
+    "test:e2e": "electron-vite build && playwright test"
   },
   "build": {
     "appId": "com.rilexus.threads",
@@ -37,6 +39,24 @@
       ],
       "category": "public.app-category.social-networking",
       "identity": null
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "files": [
+        "!**/node_modules/better-sqlite3/build/**"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
     }
   },
   "dependencies": {
@@ -51,6 +71,7 @@
   },
   "devDependencies": {
     "@electron/rebuild": "^4.2.1",
+    "@playwright/test": "^1.66.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
