@@ -121,7 +121,7 @@ export const en = {
   // Messages from the main process.
   errors: {
     chromeNotFound:
-      "Couldn't find Google Chrome. Install it in the Applications folder, and then try again.",
+      "Couldn't find Google Chrome. Install Chrome, and then try again.",
     chromeLaunchFailed: "Chrome didn't start. Try again.",
     chromeConnectFailed: (port: string) =>
       `Couldn't connect to Chrome on port ${port}. Quit the app's Chrome window, and then try again.`,

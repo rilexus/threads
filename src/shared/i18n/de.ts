@@ -123,7 +123,7 @@ export const de: Messages = {
   },
   errors: {
     chromeNotFound:
-      'Google Chrome wurde nicht gefunden. Installiere Chrome im Ordner „Programme“ und versuche es dann erneut.',
+      'Google Chrome wurde nicht gefunden. Installiere Chrome und versuche es dann erneut.',
     chromeLaunchFailed: 'Chrome konnte nicht gestartet werden. Versuche es erneut.',
     chromeConnectFailed: (port) =>
       `Keine Verbindung zu Chrome auf Port ${port}. Beende das Chrome-Fenster der App und versuche es dann erneut.`,

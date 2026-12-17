@@ -28,13 +28,28 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Finds Chrome in /Applications or ~/Applications. CHROME_PATH overrides both. */
+/** The places Chrome installs to on this platform. */
+function chromeCandidates(): (string | undefined)[] {
+  if (process.platform === 'win32') {
+    const windowsBinary = join('Google', 'Chrome', 'Application', 'chrome.exe')
+    return [
+      process.env['PROGRAMFILES'],
+      process.env['PROGRAMFILES(X86)'],
+      process.env['LOCALAPPDATA']
+    ].map((dir) => dir && join(dir, windowsBinary))
+  }
+  return [join('/Applications', CHROME_BINARY), join(homedir(), 'Applications', CHROME_BINARY)]
+}
+
+/**
+ * Finds Chrome where it installs: /Applications or ~/Applications on macOS,
+ * Program Files or the user's local app data on Windows. CHROME_PATH
+ * overrides them.
+ */
 async function findChrome(): Promise<string> {
-  const candidates = [
-    process.env['CHROME_PATH'],
-    join('/Applications', CHROME_BINARY),
-    join(homedir(), 'Applications', CHROME_BINARY)
-  ].filter((path): path is string => Boolean(path))
+  const candidates = [process.env['CHROME_PATH'], ...chromeCandidates()].filter(
+    (path): path is string => Boolean(path)
+  )
 
   for (const path of candidates) {
     if (await exists(path)) return path

@@ -20,8 +20,9 @@ Searches and their results are saved, so they're still there when you open the a
 
 - macOS
 - [Node.js](https://nodejs.org) 20.19 or later, or 22.12 or later
-- Google Chrome in `/Applications` or `~/Applications`. To use a Chrome installed elsewhere, set the
-  `CHROME_PATH` environment variable to its executable.
+- Google Chrome in `/Applications` or `~/Applications` on macOS, or in its default install folder on
+  Windows. To use a Chrome installed elsewhere, set the `CHROME_PATH` environment variable to its
+  executable.
 
 ## Set up
 
@@ -86,6 +87,7 @@ The tab also shows the app's version and the Electron, Chromium, and Node.js ver
 | `npm run preview` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the main, preload, and renderer code. |
 | `npm run dist:mac` | Builds the app and packages it as `dist/Threads-<version>-arm64.dmg`. |
+| `npm run dist:win` | Builds the app and packages it as `dist/Threads Setup <version>.exe`. |
 
 ## Package for macOS
 
@@ -99,6 +101,30 @@ Run `npm run dist:mac`. electron-builder writes the disk image and the app bundl
   Control-click the app, and then choose **Open**. To sign it, you need a Developer ID
   Application certificate from an Apple Developer account. Then remove `"identity": null` from
   `build.mac` in `package.json`, so electron-builder looks for the certificate in your keychain.
+
+## Package for Windows
+
+Run `npm run dist:win`. You can run it on macOS: electron-builder writes the installer,
+`dist/Threads Setup <version>.exe`, and the unpacked app, `dist/win-unpacked/`, to `dist/`. Its
+settings are in `build.win` and `build.nsis` in `package.json`.
+
+- The first build is slow, because electron-builder downloads Electron for Windows and the NSIS
+  installer tools. Later builds reuse the downloads.
+- The installer lets you choose the install folder.
+- The build is for 64-bit Intel and AMD processors only. To support Windows on Arm, add `arm64` to
+  `build.win.target.arch`.
+- The build doesn't recompile `better-sqlite3`, because node-gyp can't compile it for Windows on a
+  Mac. The app uses the Windows binary that ships with `better-sqlite3` instead. The package leaves
+  out `node_modules/better-sqlite3/build/`, which holds the macOS binary from `postinstall`,
+  because `better-sqlite3` loads that binary first when it exists.
+- On Windows, the app looks for Chrome in `Program Files`, `Program Files (x86)`, and your local
+  app data folder. `CHROME_PATH` overrides them.
+- The package doesn't include `.env`. In the packaged app, enter the DeepSeek API key in
+  **Settings** instead.
+- The installer isn't signed, so Microsoft Defender SmartScreen warns you before it runs. To run it
+  anyway, click **More info**, and then click **Run anyway**. To sign it, you need a code signing
+  certificate. For how to set it up, see electron-builder's
+  [Windows code signing](https://www.electron.build/code-signing-win) guide.
 
 ## How it works
 
