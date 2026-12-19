@@ -163,7 +163,12 @@ export const collectPosts = defineFlow({
     query,
     filter,
     period,
-    count: z.number().int().min(1).max(50).default(20).describe('How many posts to collect.')
+    count: z
+      .number()
+      .int()
+      .min(1)
+      .max(50)
+      .describe('How many posts to collect: exactly the number the user asked for, or 10 when they gave none.')
   }),
   run: async (page, input, { report }): Promise<SearchResult[]> => {
     await searchThreads(page, { query: input.query, filter: input.filter })

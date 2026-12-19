@@ -44,3 +44,51 @@ export interface AgentPostsFound {
   /** Posts this call hasn't sent before. */
   posts: SearchResult[]
 }
+
+/** The longest conversation ID main accepts. The renderer makes the IDs. */
+export const MAX_CONVERSATION_ID_LENGTH = 64
+
+/** Whether `value` can be a conversation ID: letters, digits, and dashes. */
+export function isConversationId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= MAX_CONVERSATION_ID_LENGTH &&
+    /^[\w-]+$/.test(value)
+  )
+}
+
+/** One entry in a conversation as the screen shows it, in the order it happened. */
+export type ConversationItem =
+  | { kind: 'user'; id: string; text: string }
+  | { kind: 'reply'; id: string; text: string }
+  /** The reply failed, with the reason, or was stopped, with a null reason. */
+  | { kind: 'error'; id: string; reason: string | null }
+  | (AgentActivity & {
+      kind: 'activity'
+      /** Posts the call found so far, in the order they were found. */
+      posts: SearchResult[]
+    })
+  | {
+      kind: 'confirm'
+      /** The request ID of the question. */
+      id: string
+      url: string
+      text: string | null
+      /** The person's answer, or null while the question is open. */
+      allowed: boolean | null
+    }
+
+/** A saved conversation, as the list of conversations shows it. */
+export interface ConversationSummary {
+  id: string
+  /** The start of the conversation's first message. */
+  title: string
+  /** When the conversation last changed, as an ISO 8601 string. */
+  updatedAt: string
+}
+
+/** A saved conversation with everything the screen shows. */
+export interface Conversation extends ConversationSummary {
+  items: ConversationItem[]
+}

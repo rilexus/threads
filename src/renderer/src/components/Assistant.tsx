@@ -32,7 +32,11 @@ const Title = styled.h2`
   letter-spacing: -0.01em;
 `;
 
+// Positioned, so the visually hidden labels inside it, which are positioned
+// absolutely, stay in its scroll area. Without it they're placed against the
+// page, and a long log makes the whole window scroll.
 const Log = styled.ol`
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -233,6 +237,8 @@ function activityLabel(t: Messages, tool: string, input: Record<string, unknown>
       return t.assistant.activity.scroll;
     case "threads_collect_posts":
       return t.assistant.activity.collect(query);
+    case "threads_find_matching_posts":
+      return t.assistant.activity.findMatching(query);
     case "threads_like_post":
       return t.assistant.activity.like;
     default:
@@ -328,7 +334,7 @@ interface AssistantProps {
  */
 export function Assistant({ assistant }: AssistantProps) {
   const { t } = useI18n();
-  const { items, working, send, stop, reset, answer } = assistant;
+  const { conversationId, items, working, send, stop, answer } = assistant;
   const [draft, setDraft] = useState("");
   const id = useId();
   const titleId = `${id}-title`;
@@ -368,19 +374,16 @@ export function Assistant({ assistant }: AssistantProps) {
     }
   }
 
-  function startOver() {
-    reset();
+  // A new or another conversation starts with an empty message, ready to type.
+  useEffect(() => {
     setDraft("");
     inputRef.current?.focus();
-  }
+  }, [conversationId]);
 
   return (
     <Panel aria-labelledby={titleId}>
       <Header>
         <Title id={titleId}>{t.assistant.title}</Title>
-        <Button type="button" onClick={startOver} disabled={items.length === 0}>
-          {t.assistant.newConversation}
-        </Button>
       </Header>
       <Log ref={logRef} role="log" aria-label={t.assistant.conversationLabel} onScroll={onLogScroll}>
         {items.length === 0 && <Intro>{t.assistant.intro}</Intro>}
@@ -401,7 +404,11 @@ export function Assistant({ assistant }: AssistantProps) {
                 </Bubble>
               );
             case "error":
-              return <ErrorText key={item.id}>{item.text}</ErrorText>;
+              return (
+                <ErrorText key={item.id}>
+                  {item.reason === null ? t.assistant.stopped : t.assistant.failed(item.reason)}
+                </ErrorText>
+              );
             case "activity":
               return (
                 <ActivityItem key={item.id}>

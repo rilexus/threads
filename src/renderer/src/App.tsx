@@ -19,6 +19,7 @@ import { useI18n } from "./i18n";
 import { useStoredBoolean } from "./hooks/useStoredBoolean";
 import { useSidebarMenuToggle } from "./hooks/useSidebarMenuToggle";
 import { useAssistant } from "./hooks/useAssistant";
+import type { ConversationSummary } from "../../shared/agent";
 
 // The app bar above the section that shows.
 const Shell = styled.div`
@@ -41,6 +42,14 @@ const Center = styled.div`
   min-width: 0;
   height: 100%;
   background: ${({ theme }) => theme.colors.background};
+`;
+
+// Shown in the conversations sidebar until the first conversation is saved.
+const EmptyNote = styled.p`
+  margin: 0;
+  padding: ${({ theme }) => `0 ${theme.space(2)}`};
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.textSecondary};
 `;
 
 const Main = styled.main`
@@ -101,17 +110,12 @@ export function App() {
   const [section, setSection] = useState<AppSection>("searches");
   // Whether the settings page shows instead of the section.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const assistant = useAssistant(
-    (error) => t.assistant.failed(ipcErrorMessage(error)),
-    t.assistant.stopped,
-  );
-  // While settings show, the menu toggles the settings sidebar instead. The
-  // assistant has no sidebar.
-  useSidebarMenuToggle(
-    sidebarCollapsed,
-    setSidebarCollapsed,
-    !settingsOpen && section === "searches",
-  );
+  const assistant = useAssistant(ipcErrorMessage);
+  // The conversation the person asked to delete, until they confirm or cancel.
+  const [conversationToDelete, setConversationToDelete] = useState<ConversationSummary | null>(null);
+  // While settings show, the menu toggles the settings sidebar instead. Both
+  // sections share one sidebar state.
+  useSidebarMenuToggle(sidebarCollapsed, setSidebarCollapsed, !settingsOpen);
   // The search the person asked to delete, until they confirm or cancel.
   const [searchToDelete, setSearchToDelete] = useState<Search | null>(null);
   // Searches deleted this session, so a crawl that ends because its search was
@@ -402,15 +406,39 @@ export function App() {
         {settingsOpen ? (
           <SettingsPage onClose={closeSettings} dimmed={!focused} />
         ) : section === "assistant" ? (
-          <Center>
-            <Assistant assistant={assistant} />
-          </Center>
+          <>
+            <Sidebar
+              title={t.conversations.title}
+              dimmed={!focused}
+              onAdd={assistant.reset}
+              addLabel={t.assistant.newConversation}
+              collapsed={sidebarCollapsed}
+              onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+              showLabel={t.sidebar.show}
+              hideLabel={t.sidebar.hide}
+              resizeLabel={t.sidebar.resize}
+            >
+              {assistant.conversations.length === 0 && <EmptyNote>{t.conversations.empty}</EmptyNote>}
+              {assistant.conversations.map((conversation) => (
+                <SidebarItem
+                  key={conversation.id}
+                  selected={conversation.id === assistant.conversationId}
+                  onSelect={() => assistant.open(conversation.id)}
+                  onDelete={() => setConversationToDelete(conversation)}
+                  deleteLabel={t.conversations.delete(conversation.title)}
+                >
+                  {conversation.title}
+                </SidebarItem>
+              ))}
+            </Sidebar>
+            <Center>
+              <Assistant assistant={assistant} />
+            </Center>
+          </>
         ) : (
           <>
             <Sidebar
               title={t.sidebar.title}
-              // The app bar's Searches tab names the column.
-              titleHidden
               dimmed={!focused}
               onAdd={() => setSearchDialogOpen(true)}
               addLabel={t.sidebar.newSearch}
@@ -490,6 +518,19 @@ export function App() {
             if (searchToDelete) void deleteSearch(searchToDelete);
           }}
           onClose={() => setSearchToDelete(null)}
+        />
+        <ConfirmDialog
+          open={conversationToDelete !== null}
+          title={conversationToDelete ? t.conversations.deleteDialog.title(conversationToDelete.title) : ""}
+          message={t.conversations.deleteDialog.message}
+          cancelLabel={t.deleteDialog.cancel}
+          confirmLabel={t.deleteDialog.confirm}
+          destructive
+          onConfirm={() => {
+            if (conversationToDelete) assistant.remove(conversationToDelete.id);
+            setConversationToDelete(null);
+          }}
+          onClose={() => setConversationToDelete(null)}
         />
         <SearchDialog
           open={searchDialogOpen}

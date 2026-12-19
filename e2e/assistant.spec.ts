@@ -1,4 +1,12 @@
-import type { AgentActivity, AgentConfirmRequest, AgentPostsFound } from '../src/shared/agent'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import type {
+  AgentActivity,
+  AgentConfirmRequest,
+  AgentPostsFound,
+  ConversationItem,
+  ConversationSummary
+} from '../src/shared/agent'
 import type { SearchResult } from '../src/shared/search'
 import { en } from '../src/shared/i18n/en'
 import { EventChannel } from '../src/shared/ipc'
@@ -135,4 +143,106 @@ test('shows posts under the tool call as soon as they arrive', async ({ electron
   // Posts in the chat can be opened, but not deleted.
   await expect(found.getByRole('link', { name: en.results.openPost })).toHaveCount(3)
   await expect(found.getByRole('button', { name: en.results.deletePost })).toHaveCount(0)
+})
+
+test('lists saved conversations in a sidebar and deletes them', async ({ electronApp, window }) => {
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  const sidebar = window.getByRole('navigation', { name: en.conversations.title })
+  await expect(sidebar).toContainText(en.conversations.empty)
+
+  // Main reports each save, and the newest conversation comes first.
+  const older: ConversationSummary = { id: 'older', title: 'Find posts about Rust', updatedAt: '2026-12-18T10:00:00.000Z' }
+  const newer: ConversationSummary = { id: 'newer', title: 'Like posts about Zod', updatedAt: '2026-12-19T10:00:00.000Z' }
+  await sendEvent(electronApp, EventChannel.AgentConversationSaved, older)
+  await sendEvent(electronApp, EventChannel.AgentConversationSaved, newer)
+  // Each row also has a delete button, named after the conversation.
+  const rows = sidebar.getByRole('button', { name: /^(Find|Like) posts/ })
+  await expect(rows).toHaveText([newer.title, older.title])
+  await expect(sidebar).not.toContainText(en.conversations.empty)
+
+  // Deleting asks first.
+  await sidebar.getByRole('button', { name: en.conversations.delete(older.title) }).click()
+  const dialog = window.getByRole('dialog', { name: en.conversations.deleteDialog.title(older.title) })
+  await expect(dialog).toContainText(en.conversations.deleteDialog.message)
+  await dialog.getByRole('button', { name: en.deleteDialog.confirm }).click()
+  await expect(dialog).toBeHidden()
+  await expect(rows).toHaveText([newer.title])
+})
+
+test('opens a saved conversation from the sidebar', async ({ electronApp, window }) => {
+  // Save a conversation as main does, left as it would be if the app quit
+  // during the reply.
+  const userData = await electronApp.evaluate(({ app }) => app.getPath('userData'))
+  const items: ConversationItem[] = [
+    { kind: 'user', id: 'u1', text: 'Find posts about TypeScript' },
+    {
+      kind: 'activity',
+      id: 'call-1',
+      tool: 'threads_collect_posts',
+      input: { query: 'typescript' },
+      status: 'running',
+      posts: [
+        {
+          id: 'https://www.threads.com/@ada/post/1',
+          text: 'TypeScript 7 is out',
+          url: 'https://www.threads.com/@ada/post/1',
+          publishedAt: null,
+          likeCount: 3,
+          replyCount: 0
+        }
+      ]
+    },
+    { kind: 'confirm', id: 'request-1', url: 'https://www.threads.com/@ada/post/1', text: 'TypeScript 7 is out', allowed: null },
+    { kind: 'error', id: 'e1', reason: null }
+  ]
+  const sql = `INSERT INTO conversations (id, title, messages, items, updated_at)
+    VALUES ('saved', 'Find posts about TypeScript', '[]', '${JSON.stringify(items).replaceAll("'", "''")}', '2026-12-19T10:00:00.000Z');`
+  execFileSync('sqlite3', [join(userData, 'threads.db'), sql])
+  await window.reload()
+
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  const sidebar = window.getByRole('navigation', { name: en.conversations.title })
+  const row = sidebar.getByRole('button', { name: 'Find posts about TypeScript', exact: true })
+  await row.click()
+  await expect(row).toHaveAttribute('aria-current', 'page')
+
+  const log = window.getByRole('log', { name: en.assistant.conversationLabel })
+  await expect(log).toContainText('Find posts about TypeScript')
+  await expect(log.getByRole('list', { name: en.assistant.foundPosts })).toContainText('TypeScript 7 is out')
+  // What was left open when the app quit counts as failed and declined.
+  await expect(log).toContainText(en.assistant.status.failed)
+  await expect(log.getByRole('group', { name: en.assistant.confirmTitle })).toContainText(en.assistant.declined)
+  await expect(log).toContainText(en.assistant.stopped)
+
+  // A new conversation leaves it, and it stays in the list.
+  await window.getByRole('button', { name: en.assistant.newConversation }).click()
+  await expect(window.getByText(en.assistant.intro)).toBeVisible()
+  await expect(row).not.toHaveAttribute('aria-current', 'page')
+})
+
+test('keeps the window in place when the conversation grows long', async ({ electronApp, window }) => {
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  const posts: SearchResult[] = Array.from({ length: 40 }, (_, n) => ({
+    id: `https://www.threads.com/@author/post/${n}`,
+    text: `Post number ${n}`,
+    url: `https://www.threads.com/@author/post/${n}`,
+    publishedAt: null,
+    likeCount: n,
+    replyCount: 0
+  }))
+  for (let call = 0; call < 3; call++) {
+    const activity: AgentActivity = { id: `call-${call}`, tool: 'threads_read_posts', input: {}, status: 'done' }
+    await sendEvent(electronApp, EventChannel.AgentActivity, activity)
+    await sendEvent(electronApp, EventChannel.AgentPostsFound, { activityId: activity.id, posts })
+  }
+  const log = window.getByRole('log', { name: en.assistant.conversationLabel })
+  await expect(log.getByRole('list', { name: en.assistant.foundPosts })).toHaveCount(3)
+
+  // Only the log scrolls. The page itself never does, so the app bar stays.
+  const page = await window.evaluate(() => {
+    const root = document.scrollingElement!
+    return { scrollHeight: root.scrollHeight, clientHeight: root.clientHeight }
+  })
+  expect(page.scrollHeight).toBe(page.clientHeight)
+  await expect(window.getByRole('button', { name: en.appBar.assistant })).toBeInViewport()
 })

@@ -129,6 +129,15 @@ export const de: Messages = {
     restorePostFailed:
       'Der Beitrag konnte nicht wiederhergestellt werden. Vielleicht wurde seine Suche gelöscht oder ein Suchlauf hat ihn erneut gespeichert.',
   },
+  conversations: {
+    title: 'Unterhaltungen',
+    empty: 'Hier erscheinen deine Unterhaltungen mit dem Assistenten.',
+    delete: (title: string) => `„${title}“ löschen`,
+    deleteDialog: {
+      title: (title: string) => `„${title}“ löschen?`,
+      message: 'Die Unterhaltung wird gelöscht. Das lässt sich nicht rückgängig machen.',
+    },
+  },
   assistant: {
     title: 'Assistent',
     newConversation: 'Neue Unterhaltung',
@@ -150,6 +159,7 @@ export const de: Messages = {
       read: 'Beiträge auf der Seite lesen',
       scroll: 'Für mehr Beiträge scrollen',
       collect: (query: string) => `Beiträge über „${query}“ sammeln`,
+      findMatching: (query: string) => `Beiträge über „${query}“ finden, die zu deiner Beschreibung passen`,
       like: 'Einen Beitrag liken',
       other: (name: string) => `${name} ausführen`,
     },

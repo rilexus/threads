@@ -22,10 +22,18 @@ import {
   restorePost,
   toSearchResult,
   updateSearchSettings,
-  type PostRow
+  type PostRow,
+  listConversations
 } from '../db'
-import { MAX_AGENT_MESSAGE_LENGTH } from '../../shared/agent'
-import { answerAssistant, askAssistant, resetAssistant, stopAssistant } from '../ai'
+import { isConversationId, MAX_AGENT_MESSAGE_LENGTH } from '../../shared/agent'
+import {
+  answerAssistant,
+  askAssistant,
+  openConversation,
+  removeConversation,
+  resetAssistant,
+  stopAssistant
+} from '../ai'
 import { crawlThreadsInChrome, getAgentPage, openThreadsInChrome, stopSearch } from '../crawler'
 import {
   getAppearance,
@@ -132,18 +140,20 @@ export function registerIpcHandlers(): void {
     return setLlmKey(trimmed)
   })
 
-  handle(InvokeChannel.AgentSend, (event, message) => {
+  handle(InvokeChannel.AgentSend, (event, conversationId, message) => {
+    if (!isConversationId(conversationId)) throw new TypeError('Invalid conversation ID')
     const text = typeof message === 'string' ? message.trim() : ''
     if (!text || text.length > MAX_AGENT_MESSAGE_LENGTH) {
       throw new TypeError(`Message must be 1 to ${MAX_AGENT_MESSAGE_LENGTH} characters long`)
     }
     const window = BrowserWindow.fromWebContents(event.sender)
     if (!window) throw new Error('The window is gone')
-    return askAssistant(text, {
+    return askAssistant(conversationId, text, {
       getPage: getAgentPage,
       onActivity: (activity) => send(window, EventChannel.AgentActivity, activity),
       onConfirm: (request) => send(window, EventChannel.AgentConfirm, request),
-      onPosts: (activityId, posts) => send(window, EventChannel.AgentPostsFound, { activityId, posts })
+      onPosts: (activityId, posts) => send(window, EventChannel.AgentPostsFound, { activityId, posts }),
+      onSaved: (summary) => send(window, EventChannel.AgentConversationSaved, summary)
     })
   })
 
@@ -155,6 +165,18 @@ export function registerIpcHandlers(): void {
     if (typeof requestId !== 'string') throw new TypeError('Request ID must be a string')
     // Anything but an explicit true is a no.
     answerAssistant(requestId, allowed === true)
+  })
+
+  handle(InvokeChannel.AgentConversationsList, () => listConversations())
+
+  handle(InvokeChannel.AgentConversationOpen, (_event, conversationId) => {
+    if (!isConversationId(conversationId)) throw new TypeError('Invalid conversation ID')
+    return openConversation(conversationId)
+  })
+
+  handle(InvokeChannel.AgentConversationDelete, (_event, conversationId) => {
+    if (!isConversationId(conversationId)) throw new TypeError('Invalid conversation ID')
+    removeConversation(conversationId)
   })
 
   handle(InvokeChannel.SearchesCreate, (_event, name) => {

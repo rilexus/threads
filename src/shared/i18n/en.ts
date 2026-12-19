@@ -126,6 +126,15 @@ export const en = {
     deleteSearchFailed: (reason: string) => `Couldn't delete the search: ${reason}`,
     restorePostFailed: "Couldn't restore the post. Its search may have been deleted, or a crawl saved it again.",
   },
+  conversations: {
+    title: 'Conversations',
+    empty: 'Your conversations with the assistant appear here.',
+    delete: (title: string) => `Delete “${title}”`,
+    deleteDialog: {
+      title: (title: string) => `Delete “${title}”?`,
+      message: "The conversation will be deleted. You can't undo this.",
+    },
+  },
   assistant: {
     title: 'Assistant',
     newConversation: 'New conversation',
@@ -147,6 +156,7 @@ export const en = {
       read: 'Read the posts on the page',
       scroll: 'Scroll for more posts',
       collect: (query: string) => `Collect posts about “${query}”`,
+      findMatching: (query: string) => `Find posts about “${query}” that match your description`,
       like: 'Like a post',
       other: (name: string) => `Run ${name}`,
     },

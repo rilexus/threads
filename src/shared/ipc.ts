@@ -8,7 +8,13 @@
  */
 
 import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
-import type { AgentActivity, AgentConfirmRequest, AgentPostsFound } from './agent'
+import type {
+  AgentActivity,
+  AgentConfirmRequest,
+  AgentPostsFound,
+  Conversation,
+  ConversationSummary
+} from './agent'
 import type { Appearance } from './appearance'
 import type { Language, LanguageState } from './i18n'
 import type { SearchSettings, SearchRecord } from './searches'
@@ -36,7 +42,10 @@ export const InvokeChannel = {
   AgentSend: 'agent:send',
   AgentStop: 'agent:stop',
   AgentReset: 'agent:reset',
-  AgentAnswer: 'agent:answer'
+  AgentAnswer: 'agent:answer',
+  AgentConversationsList: 'agent:conversations-list',
+  AgentConversationOpen: 'agent:conversation-open',
+  AgentConversationDelete: 'agent:conversation-delete'
 } as const
 
 /** Events main pushes to the renderer. */
@@ -52,7 +61,9 @@ export const EventChannel = {
   /** The assistant asks the person to allow an action. Answer with AgentAnswer. */
   AgentConfirm: 'agent:confirm',
   /** A tool call of the assistant found posts. */
-  AgentPostsFound: 'agent:posts-found'
+  AgentPostsFound: 'agent:posts-found',
+  /** Main saved a conversation of the assistant. */
+  AgentConversationSaved: 'agent:conversation-saved'
 } as const
 
 export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
@@ -113,16 +124,26 @@ export interface InvokeContract {
     result: void
   }
   /**
-   * Sends a message to the assistant. Resolves with its reply once it's done,
-   * which can take many tool calls. Tool calls arrive as AgentActivity events.
+   * Sends a message to the assistant in a conversation, which starts when the
+   * ID is new. Resolves with its reply once it's done, which can take many
+   * tool calls. Tool calls arrive as AgentActivity events.
    */
-  [InvokeChannel.AgentSend]: { args: [message: string]; result: string }
+  [InvokeChannel.AgentSend]: { args: [conversationId: string, message: string]; result: string }
   /** Stops the assistant's current reply, if one is running. */
   [InvokeChannel.AgentStop]: { args: []; result: void }
-  /** Stops the assistant and forgets the conversation. */
+  /** Stops the assistant and leaves the conversation, which stays saved. */
   [InvokeChannel.AgentReset]: { args: []; result: void }
   /** Answers an AgentConfirm event. */
   [InvokeChannel.AgentAnswer]: { args: [requestId: string, allowed: boolean]; result: void }
+  /** Returns the saved conversations, most recently changed first. */
+  [InvokeChannel.AgentConversationsList]: { args: []; result: ConversationSummary[] }
+  /**
+   * Stops the current reply and makes this conversation the current one.
+   * Returns null when there's no such conversation.
+   */
+  [InvokeChannel.AgentConversationOpen]: { args: [conversationId: string]; result: Conversation | null }
+  /** Deletes a conversation, stopping its reply when it's the current one. */
+  [InvokeChannel.AgentConversationDelete]: { args: [conversationId: string]; result: void }
 }
 
 /** Payload of each event. */
@@ -134,6 +155,7 @@ export interface EventContract {
   [EventChannel.AgentActivity]: AgentActivity
   [EventChannel.AgentConfirm]: AgentConfirmRequest
   [EventChannel.AgentPostsFound]: AgentPostsFound
+  [EventChannel.AgentConversationSaved]: ConversationSummary
 }
 
 export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']

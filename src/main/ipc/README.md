@@ -76,10 +76,17 @@ stops sending once that window closes. The crawl itself keeps going until it's s
 
 | Channel | Arguments | Result | Behavior |
 | --- | --- | --- | --- |
-| `AgentSend` | `message` | `string` | Sends a message to the assistant and resolves with its reply, after every tool call it makes. Rejects when a reply is already running, when the model request fails, or when the reply is stopped. |
+| `AgentSend` | `conversationId`, `message` | `string` | Sends a message to the assistant in a conversation and resolves with its reply, after every tool call it makes. A new ID starts a new conversation; the renderer makes the IDs. Rejects when a reply is already running, when the model request fails, or when the reply is stopped. |
 | `AgentStop` | None | `void` | Stops the reply in progress. Open questions count as no. |
-| `AgentReset` | None | `void` | Stops the assistant and forgets the conversation. |
+| `AgentReset` | None | `void` | Stops the assistant and leaves the conversation, which stays saved. |
 | `AgentAnswer` | `requestId`, `allowed` | `void` | Answers an `AgentConfirm` event. Anything but `true` counts as no. |
+| `AgentConversationsList` | None | `ConversationSummary[]` | Returns the saved conversations, most recently changed first. |
+| `AgentConversationOpen` | `conversationId` | `Conversation \| null` | Stops the reply in progress and makes the conversation the current one, so the next message continues it. Returns null when there's no such conversation. |
+| `AgentConversationDelete` | `conversationId` | `void` | Deletes a conversation. Stops its reply when it's the current one. |
+
+Main saves the conversation, with the model's messages and what the screen shows, when a
+message is sent and again when its reply ends. It sends `AgentConversationSaved` with the
+conversation's summary each time.
 
 While a reply runs, main sends these events to the window that sent the message:
 
@@ -100,6 +107,8 @@ so each handler checks its arguments before it uses them:
 - Search names must be 1 to `MAX_SEARCH_NAME_LENGTH` characters after trimming.
 - LLM API keys must be 1 to `MAX_LLM_KEY_LENGTH` characters after trimming.
 - Assistant messages must be 1 to `MAX_AGENT_MESSAGE_LENGTH` characters after trimming.
+- Conversation IDs must pass `isConversationId`: 1 to `MAX_CONVERSATION_ID_LENGTH` letters,
+  digits, underscores, and dashes.
 
 A handler reports a problem by throwing. Electron then rejects the renderer's promise with an
 error whose message includes the thrown message. Messages that people can see, such as

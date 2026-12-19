@@ -140,6 +140,15 @@ export const ru: Messages = {
     restorePostFailed:
       'Не удалось восстановить пост. Возможно, его поиск удалён или сбор сохранил пост заново.',
   },
+  conversations: {
+    title: 'Разговоры',
+    empty: 'Здесь появятся ваши разговоры с ассистентом.',
+    delete: (title: string) => `Удалить «${title}»`,
+    deleteDialog: {
+      title: (title: string) => `Удалить «${title}»?`,
+      message: 'Разговор будет удален. Это действие нельзя отменить.',
+    },
+  },
   assistant: {
     title: 'Ассистент',
     newConversation: 'Новый разговор',
@@ -161,6 +170,7 @@ export const ru: Messages = {
       read: 'Чтение постов на странице',
       scroll: 'Прокрутка для новых постов',
       collect: (query: string) => `Сбор постов о «${query}»`,
+      findMatching: (query: string) => `Поиск постов о «${query}», подходящих под ваше описание`,
       like: 'Лайк посту',
       other: (name: string) => `Запуск ${name}`,
     },

@@ -21,24 +21,40 @@ function getDatabase(): Database.Database {
 // Bump this when the schema changes, and add a step to `migrate` that brings
 // the previous version up to it. Databases older than version 7 are dropped
 // and created again.
-const SCHEMA_VERSION = 8
+const SCHEMA_VERSION = 9
 
 /** Brings the schema up to SCHEMA_VERSION. Runs in a transaction. */
 function migrate(database: Database.Database): void {
   const version = database.pragma('user_version', { simple: true }) as number
   if (version >= SCHEMA_VERSION) return
 
+  if (version < 7) createSearchTables(database)
   if (version === 7) {
     database.exec(`
       ALTER TABLE posts ADD COLUMN like_count INTEGER;
       ALTER TABLE posts ADD COLUMN reply_count INTEGER;
     `)
-    database.pragma(`user_version = ${SCHEMA_VERSION}`)
-    return
   }
+  // Version 9 adds the assistant's conversations.
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS conversations (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      -- The messages the model needs, with tool calls and their results, as JSON.
+      messages TEXT NOT NULL DEFAULT '[]',
+      -- What the screen shows, as JSON.
+      items TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+      updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `)
 
-  // Drop the tables from older schemas. Settings stay: their shape hasn't
-  // changed.
+  database.pragma(`user_version = ${SCHEMA_VERSION}`)
+}
+
+/** Drops the tables from schemas older than version 7 and creates them as version 8 has them. */
+function createSearchTables(database: Database.Database): void {
+  // Settings stay: their shape hasn't changed.
   database.exec(`
     DROP TABLE IF EXISTS posts;
     DROP TABLE IF EXISTS threads;
@@ -89,8 +105,6 @@ function migrate(database: Database.Database): void {
       UNIQUE (search_id, post_key)
     );
   `)
-
-  database.pragma(`user_version = ${SCHEMA_VERSION}`)
 }
 
 interface SearchRow {
@@ -339,6 +353,89 @@ export function setSetting(key: string, value: string | null): void {
       )
       .run(key, value)
   }
+}
+
+interface ConversationRow {
+  id: string
+  title: string
+  messages: string
+  items: string
+  updated_at: string
+}
+
+/** A conversation as the assistant stores it. `messages` and `items` are saved as JSON. */
+export interface StoredConversation<Message, Item> {
+  id: string
+  title: string
+  messages: Message[]
+  items: Item[]
+  updatedAt: string
+}
+
+/** Returns every conversation's ID, title, and last change, most recently changed first. */
+export function listConversations(): { id: string; title: string; updatedAt: string }[] {
+  const rows = getDatabase()
+    .prepare('SELECT id, title, updated_at FROM conversations ORDER BY updated_at DESC, rowid DESC')
+    .all() as Pick<ConversationRow, 'id' | 'title' | 'updated_at'>[]
+  return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: row.updated_at }))
+}
+
+/** Returns the conversation with this ID, or undefined when there's none. */
+export function getConversation<Message, Item>(
+  id: string
+): StoredConversation<Message, Item> | undefined {
+  const row = getDatabase()
+    .prepare('SELECT id, title, messages, items, updated_at FROM conversations WHERE id = ?')
+    .get(id) as ConversationRow | undefined
+  if (!row) return undefined
+  return {
+    id: row.id,
+    title: row.title,
+    messages: JSON.parse(row.messages),
+    items: JSON.parse(row.items),
+    updatedAt: row.updated_at
+  }
+}
+
+/**
+ * Saves a conversation, creating it when it's new, and marks it as changed now.
+ *
+ * @returns When it was saved, as an ISO 8601 string.
+ */
+export function saveConversation(conversation: {
+  id: string
+  title: string
+  messages: unknown[]
+  items: unknown[]
+}): string {
+  const updatedAt = new Date().toISOString()
+  getDatabase()
+    .prepare(
+      `INSERT INTO conversations (id, title, messages, items, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT (id) DO UPDATE SET
+         title = excluded.title,
+         messages = excluded.messages,
+         items = excluded.items,
+         updated_at = excluded.updated_at`
+    )
+    .run(
+      conversation.id,
+      conversation.title,
+      JSON.stringify(conversation.messages),
+      JSON.stringify(conversation.items),
+      updatedAt
+    )
+  return updatedAt
+}
+
+/**
+ * Deletes a conversation.
+ *
+ * @returns Whether the conversation existed.
+ */
+export function deleteConversation(id: string): boolean {
+  return getDatabase().prepare('DELETE FROM conversations WHERE id = ?').run(id).changes > 0
 }
 
 /** Closes the database. The next call to `savePosts` opens it again. */
