@@ -195,7 +195,7 @@ src/
 │   ├── db/             # SQLite database: searches, posts, and settings
 │   ├── settings/       # Appearance, language and main-process messages, and the LLM API key
 │   ├── ai/             # The LLM agent and post classification
-│   ├── browser/        # Chrome: launcher, CDP client, page automation, person-like scrolling
+│   ├── browser/        # Chrome: launcher, CDP client, page automation and flows, person-like scrolling
 │   └── crawler/        # The Threads crawl
 ├── preload/
 │   └── index.ts        # window.api: invoke() and on()
