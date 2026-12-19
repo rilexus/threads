@@ -8,7 +8,7 @@
  */
 
 import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
-import type { AgentActivity, AgentConfirmRequest } from './agent'
+import type { AgentActivity, AgentConfirmRequest, AgentPostsFound } from './agent'
 import type { Appearance } from './appearance'
 import type { Language, LanguageState } from './i18n'
 import type { SearchSettings, SearchRecord } from './searches'
@@ -50,7 +50,9 @@ export const EventChannel = {
   /** The assistant started or finished a tool call. */
   AgentActivity: 'agent:activity',
   /** The assistant asks the person to allow an action. Answer with AgentAnswer. */
-  AgentConfirm: 'agent:confirm'
+  AgentConfirm: 'agent:confirm',
+  /** A tool call of the assistant found posts. */
+  AgentPostsFound: 'agent:posts-found'
 } as const
 
 export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
@@ -131,6 +133,7 @@ export interface EventContract {
   [EventChannel.MenuToggleSidebar]: void
   [EventChannel.AgentActivity]: AgentActivity
   [EventChannel.AgentConfirm]: AgentConfirmRequest
+  [EventChannel.AgentPostsFound]: AgentPostsFound
 }
 
 export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']

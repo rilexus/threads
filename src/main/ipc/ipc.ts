@@ -142,7 +142,8 @@ export function registerIpcHandlers(): void {
     return askAssistant(text, {
       getPage: getAgentPage,
       onActivity: (activity) => send(window, EventChannel.AgentActivity, activity),
-      onConfirm: (request) => send(window, EventChannel.AgentConfirm, request)
+      onConfirm: (request) => send(window, EventChannel.AgentConfirm, request),
+      onPosts: (activityId, posts) => send(window, EventChannel.AgentPostsFound, { activityId, posts })
     })
   })
 

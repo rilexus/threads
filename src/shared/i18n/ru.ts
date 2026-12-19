@@ -166,6 +166,7 @@ export const ru: Messages = {
       failed: 'Ошибка',
       declined: 'Пропущено',
     },
+    foundPosts: 'Найденные посты',
     confirmTitle: 'Поставить лайк этому посту?',
     confirmNoText: 'Ассистент не читал текст этого поста.',
     like: 'Лайкнуть',

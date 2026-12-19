@@ -152,6 +152,7 @@ export const en = {
       failed: 'Failed',
       declined: 'Skipped',
     },
+    foundPosts: 'Posts found',
     confirmTitle: 'Like this post?',
     confirmNoText: "The assistant didn't read this post's text.",
     like: 'Like',

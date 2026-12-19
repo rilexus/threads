@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentActivityStatus } from "../../../shared/agent";
 import { EventChannel, InvokeChannel } from "../../../shared/ipc";
+import type { SearchResult } from "../../../shared/search";
 
 /** One entry in the conversation, in the order it happened. */
 export type AssistantItem =
@@ -15,6 +16,8 @@ export type AssistantItem =
       input: Record<string, unknown>;
       status: AgentActivityStatus;
       error?: string;
+      /** Posts the call found so far, in the order they were found. */
+      posts: SearchResult[];
     }
   | {
       kind: "confirm";
@@ -56,16 +59,33 @@ export function useAssistant(
   const generation = useRef(0);
   const stopped = useRef(false);
 
-  // Event: a tool call started or ended. Updates its row, or adds one.
+  // Event: a tool call started or ended. Updates its row, keeping the posts
+  // it found, or adds one.
   useEffect(
     () =>
       window.api.on(EventChannel.AgentActivity, (activity) =>
         setItems((current) => {
-          const item = { kind: "activity" as const, ...activity };
           const index = current.findIndex((entry) => entry.kind === "activity" && entry.id === activity.id);
-          if (index === -1) return [...current, item];
-          return current.map((entry, i) => (i === index ? item : entry));
+          if (index === -1) return [...current, { kind: "activity", ...activity, posts: [] }];
+          return current.map((entry, i) =>
+            i === index && entry.kind === "activity" ? { ...entry, ...activity } : entry,
+          );
         }),
+      ),
+    [],
+  );
+
+  // Event: a tool call found posts. Show them under its row right away.
+  useEffect(
+    () =>
+      window.api.on(EventChannel.AgentPostsFound, ({ activityId, posts }) =>
+        setItems((current) =>
+          current.map((entry) => {
+            if (entry.kind !== "activity" || entry.id !== activityId) return entry;
+            const ids = new Set(entry.posts.map((post) => post.id));
+            return { ...entry, posts: [...entry.posts, ...posts.filter((post) => !ids.has(post.id))] };
+          }),
+        ),
       ),
     [],
   );

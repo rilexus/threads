@@ -81,9 +81,13 @@ stops sending once that window closes. The crawl itself keeps going until it's s
 | `AgentReset` | None | `void` | Stops the assistant and forgets the conversation. |
 | `AgentAnswer` | `requestId`, `allowed` | `void` | Answers an `AgentConfirm` event. Anything but `true` counts as no. |
 
-While a reply runs, main sends two events to the window that sent the message:
-`AgentActivity` when a tool call starts and when it ends, and `AgentConfirm` when the assistant
-wants to like a post. The like waits until the renderer answers with `AgentAnswer`.
+While a reply runs, main sends these events to the window that sent the message:
+
+- `AgentActivity` when a tool call starts and when it ends.
+- `AgentPostsFound` with posts a tool call found, as soon as it finds them. Each post comes
+  once per call.
+- `AgentConfirm` when the assistant wants to like a post. The like waits until the renderer
+  answers with `AgentAnswer`.
 
 ## Validation and errors
 

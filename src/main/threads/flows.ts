@@ -16,6 +16,11 @@ import {
   waitForResults
 } from './dom'
 
+/** What `threads_collect_posts` reports while it runs: the posts it just found. */
+export interface PostsReport {
+  posts: SearchResult[]
+}
+
 // How long an agent's flow waits for a page, in milliseconds.
 const PAGE_TIMEOUT = 30_000
 // How long to wait for a clicked like button to turn into "Unlike".
@@ -160,7 +165,7 @@ export const collectPosts = defineFlow({
     period,
     count: z.number().int().min(1).max(50).default(20).describe('How many posts to collect.')
   }),
-  run: async (page, input): Promise<SearchResult[]> => {
+  run: async (page, input, { report }): Promise<SearchResult[]> => {
     await searchThreads(page, { query: input.query, filter: input.filter })
 
     // Stop after this many scrolls in a row that load no new posts.
@@ -168,14 +173,19 @@ export const collectPosts = defineFlow({
     const posts = new Map<string, SearchResult>()
     let emptyScrolls = 0
     while (posts.size < input.count && emptyScrolls < maxEmptyScrolls) {
-      const before = posts.size
+      const found: SearchResult[] = []
       for (const post of await readPosts(page, { period: input.period })) {
-        if (!posts.has(post.id)) posts.set(post.id, post)
+        if (posts.size >= input.count) break
+        if (posts.has(post.id)) continue
+        posts.set(post.id, post)
+        found.push(post)
       }
-      emptyScrolls = posts.size > before ? 0 : emptyScrolls + 1
+      // Pass on each batch right away, so the caller can show it.
+      if (found.length > 0) report({ posts: found } satisfies PostsReport)
+      emptyScrolls = found.length > 0 ? 0 : emptyScrolls + 1
       if (posts.size < input.count) await scrollPosts(page)
     }
-    return [...posts.values()].slice(0, input.count)
+    return [...posts.values()]
   }
 })
 

@@ -11,6 +11,8 @@ interface FlowContext {
   path: string[]
   /** Aborts the outermost flow, and with it every flow and step inside it. */
   signal: AbortSignal | undefined
+  /** Receives what flows report while they run, such as posts as they're found. */
+  onReport: ((data: unknown) => void) | undefined
 }
 
 const context = new AsyncLocalStorage<FlowContext>()
@@ -85,7 +87,7 @@ export async function step<T>(label: string, fn: () => Promise<T>): Promise<T> {
   const parent = context.getStore()
   const path = [...(parent?.path ?? []), label]
   const signal = parent?.signal
-  return context.run({ path, signal }, async () => {
+  return context.run({ path, signal, onReport: parent?.onReport }, async () => {
     log(path)
     try {
       signal?.throwIfAborted()
@@ -105,10 +107,20 @@ export function sleep(ms: number): Promise<void> {
   return abortable(new Promise<void>((resolve) => setTimeout(resolve, ms)), signal)
 }
 
+/**
+ * Passes `data` to the caller's `onReport` while the flow runs, such as posts
+ * as they're found, so the caller can show progress before the flow returns.
+ * Does nothing when the caller passed no `onReport`.
+ */
+export function report(data: unknown): void {
+  context.getStore()?.onReport?.(data)
+}
+
 /** What a flow's `run` function receives besides the page and its input. */
 export interface FlowRunContext {
   step: typeof step
   sleep: typeof sleep
+  report: typeof report
   /**
    * Aborts when the caller stops the flow. Pass it to work that takes a
    * signal; `step` and `sleep` already watch it.
@@ -122,6 +134,11 @@ export interface FlowOptions {
    * flow's signal unless you pass one.
    */
   signal?: AbortSignal
+  /**
+   * Receives what the flow and the flows inside it pass to `report()`. A flow
+   * called from inside another flow uses the outer flow's unless you pass one.
+   */
+  onReport?: (data: unknown) => void
 }
 
 type ParsedInput<I> = I extends z.ZodType ? z.output<I> : Record<string, never>
@@ -171,8 +188,9 @@ export function defineFlow<I extends z.ZodType | undefined = undefined, O = unkn
     const parent = context.getStore()
     const path = [...(parent?.path ?? []), name]
     const signal = options.signal ?? parent?.signal
+    const onReport = options.onReport ?? parent?.onReport
 
-    return context.run({ path, signal }, async () => {
+    return context.run({ path, signal, onReport }, async () => {
       log(path)
 
       const parsedInput = input ? input.safeParse(rawInput) : null
@@ -184,7 +202,7 @@ export function defineFlow<I extends z.ZodType | undefined = undefined, O = unkn
       try {
         signal?.throwIfAborted()
         const data = (parsedInput ? parsedInput.data : rawInput) as ParsedInput<I>
-        result = await abortable(run(page, data, { step, sleep, signal }), signal)
+        result = await abortable(run(page, data, { step, sleep, report, signal }), signal)
       } catch (error) {
         throw wrap(path, error)
       }
@@ -207,11 +225,14 @@ export function defineFlow<I extends z.ZodType | undefined = undefined, O = unkn
  *
  * @param page The tab the flows run in, or a function that returns it. Pass a
  *   function when the tab can close, so each tool call can get a working one.
+ * @param options.onReport Receives what a tool's flow passes to `report()`,
+ *   with the ID of the tool call it belongs to.
  */
 export function toTools(
   page: Page | (() => Promise<Page>),
   // Flows have different input and output types, so accept any of them.
-  flows: Flow<any, any>[]
+  flows: Flow<any, any>[],
+  options: { onReport?: (toolCallId: string, data: unknown) => void } = {}
 ): Record<string, Tool> {
   const getPage = typeof page === 'function' ? page : async () => page
   return Object.fromEntries(
@@ -222,8 +243,11 @@ export function toTools(
         tool({
           description,
           inputSchema: (input ?? z.object({})) as z.ZodType<Record<string, unknown>>,
-          execute: async (args, { abortSignal }) =>
-            flow(await getPage(), args, { signal: abortSignal })
+          execute: async (args, { abortSignal, toolCallId }) =>
+            flow(await getPage(), args, {
+              signal: abortSignal,
+              onReport: options.onReport && ((data) => options.onReport?.(toolCallId, data))
+            })
         })
       ]
     })

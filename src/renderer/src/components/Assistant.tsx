@@ -5,6 +5,7 @@ import type { Messages } from "../../../shared/i18n";
 import type { AssistantItem, AssistantState } from "../hooks/useAssistant";
 import { useI18n } from "../i18n";
 import { Button } from "./Button";
+import { PostCard, PostList } from "./PostCard";
 
 const THREADS_ORIGIN = "https://www.threads.com";
 
@@ -69,12 +70,25 @@ const ErrorText = styled.li`
   overflow-wrap: anywhere;
 `;
 
-const ActivityRow = styled.li`
+// A tool call: its status line, and below it the posts it found.
+const ActivityItem = styled.li`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space(1)};
+`;
+
+const ActivityLine = styled.div`
   display: flex;
   align-items: flex-start;
   gap: ${({ theme }) => theme.space(2)};
   font-size: 13px;
   color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
+// Lined up with the status text, past the 16 px icon and its gap.
+const FoundPosts = styled(PostList)`
+  max-width: 72ch;
+  padding-left: ${({ theme }) => theme.space(6)};
 `;
 
 const ActivityText = styled.span`
@@ -324,14 +338,23 @@ export function Assistant({ assistant }: AssistantProps) {
   const message = draft.trim();
   const canSend = !working && message.length > 0 && message.length <= MAX_AGENT_MESSAGE_LENGTH;
 
-  // Keep the newest entry in view.
+  // Whether the log is scrolled to the end. Posts keep arriving while a tool
+  // runs, so the log follows them only from there, not while you read above.
+  const atEnd = useRef(true);
   useEffect(() => {
     const log = logRef.current;
-    if (log) log.scrollTop = log.scrollHeight;
+    if (log && atEnd.current) log.scrollTop = log.scrollHeight;
   }, [items, working]);
+
+  function onLogScroll() {
+    const log = logRef.current;
+    if (log) atEnd.current = log.scrollHeight - log.scrollTop - log.clientHeight < 48;
+  }
 
   function submit() {
     if (!canSend) return;
+    // Sending shows the new message and everything after it.
+    atEnd.current = true;
     send(message);
     setDraft("");
   }
@@ -359,7 +382,7 @@ export function Assistant({ assistant }: AssistantProps) {
           {t.assistant.newConversation}
         </Button>
       </Header>
-      <Log ref={logRef} role="log" aria-label={t.assistant.conversationLabel}>
+      <Log ref={logRef} role="log" aria-label={t.assistant.conversationLabel} onScroll={onLogScroll}>
         {items.length === 0 && <Intro>{t.assistant.intro}</Intro>}
         {items.map((item) => {
           switch (item.kind) {
@@ -381,18 +404,30 @@ export function Assistant({ assistant }: AssistantProps) {
               return <ErrorText key={item.id}>{item.text}</ErrorText>;
             case "activity":
               return (
-                <ActivityRow key={item.id}>
-                  <StatusIcon $status={item.status}>
-                    <StatusGlyph status={item.status} />
-                  </StatusIcon>
-                  <ActivityText>
-                    <span>
-                      {activityLabel(t, item.tool, item.input)}
-                      <VisuallyHidden>: {t.assistant.status[item.status]}</VisuallyHidden>
-                    </span>
-                    {item.status === "failed" && item.error && <span>{item.error}</span>}
-                  </ActivityText>
-                </ActivityRow>
+                <ActivityItem key={item.id}>
+                  <ActivityLine>
+                    <StatusIcon $status={item.status}>
+                      <StatusGlyph status={item.status} />
+                    </StatusIcon>
+                    <ActivityText>
+                      <span>
+                        {activityLabel(t, item.tool, item.input)}
+                        {item.posts.length > 0 && ` · ${t.results.count(item.posts.length)}`}
+                        <VisuallyHidden>: {t.assistant.status[item.status]}</VisuallyHidden>
+                      </span>
+                      {item.status === "failed" && item.error && <span>{item.error}</span>}
+                    </ActivityText>
+                  </ActivityLine>
+                  {item.posts.length > 0 && (
+                    // Not announced one by one: the log announces the row, and
+                    // the count in it says how many posts there are.
+                    <FoundPosts aria-label={t.assistant.foundPosts} aria-live="off">
+                      {item.posts.map((post) => (
+                        <PostCard key={post.id} post={post} />
+                      ))}
+                    </FoundPosts>
+                  )}
+                </ActivityItem>
               );
             case "confirm":
               return (
@@ -401,12 +436,14 @@ export function Assistant({ assistant }: AssistantProps) {
           }
         })}
         {working && (
-          <ActivityRow aria-hidden="true">
-            <StatusIcon $status="running">
-              <StatusGlyph status="running" />
-            </StatusIcon>
-            <span>{t.assistant.working}</span>
-          </ActivityRow>
+          <ActivityItem aria-hidden="true">
+            <ActivityLine>
+              <StatusIcon $status="running">
+                <StatusGlyph status="running" />
+              </StatusIcon>
+              <span>{t.assistant.working}</span>
+            </ActivityLine>
+          </ActivityItem>
         )}
       </Log>
       <Composer

@@ -180,7 +180,8 @@ When you click a search's play button, the main process does the following:
 
 The assistant works in its own Chrome tab. It gets the flows in `src/main/threads/flows.ts` as
 tools: search, read posts, scroll, collect posts, and like a post. Tool calls run one at a time,
-because they share the tab. Before each like, the app asks you in the conversation, and the like
+because they share the tab. Posts a tool finds show in the conversation as soon as they're found:
+collecting reports each batch through `report()` while it scrolls. Before each like, the app asks you in the conversation, and the like
 waits for your answer.
 
 Searches, their posts, and your settings are stored in a SQLite database,

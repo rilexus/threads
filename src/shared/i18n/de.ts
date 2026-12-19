@@ -155,6 +155,7 @@ export const de: Messages = {
       failed: 'Fehlgeschlagen',
       declined: 'Übersprungen',
     },
+    foundPosts: 'Gefundene Beiträge',
     confirmTitle: 'Diesen Beitrag liken?',
     confirmNoText: 'Der Assistent hat den Text dieses Beitrags nicht gelesen.',
     like: 'Liken',

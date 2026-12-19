@@ -1,4 +1,5 @@
-import type { AgentActivity, AgentConfirmRequest } from '../src/shared/agent'
+import type { AgentActivity, AgentConfirmRequest, AgentPostsFound } from '../src/shared/agent'
+import type { SearchResult } from '../src/shared/search'
 import { en } from '../src/shared/i18n/en'
 import { EventChannel } from '../src/shared/ipc'
 import { expect, test } from './fixtures'
@@ -97,4 +98,45 @@ test('shows tool calls and asks before liking a post', async ({ electronApp, win
   await window.getByRole('button', { name: en.assistant.newConversation }).click()
   await expect(window.getByText(en.assistant.intro)).toBeVisible()
   await expect(log.getByRole('group')).toHaveCount(0)
+})
+
+test('shows posts under the tool call as soon as they arrive', async ({ electronApp, window }) => {
+  await window.getByRole('button', { name: en.sidebar.assistant }).click()
+  const log = window.getByRole('log', { name: en.assistant.conversationLabel })
+  const post = (n: number): SearchResult => ({
+    id: `https://www.threads.com/@author${n}/post/${n}`,
+    text: `Post number ${n}`,
+    url: `https://www.threads.com/@author${n}/post/${n}`,
+    publishedAt: null,
+    likeCount: n,
+    replyCount: 0
+  })
+  const activity: AgentActivity = {
+    id: 'call-1',
+    tool: 'threads_collect_posts',
+    input: { query: 'typescript' },
+    status: 'running'
+  }
+  await sendEvent(electronApp, EventChannel.AgentActivity, activity)
+
+  // The first batch shows while the call still runs.
+  const first: AgentPostsFound = { activityId: 'call-1', posts: [post(1), post(2)] }
+  await sendEvent(electronApp, EventChannel.AgentPostsFound, first)
+  const found = log.getByRole('list', { name: en.assistant.foundPosts })
+  await expect(found.getByRole('listitem')).toHaveCount(2)
+  await expect(found).toContainText('Post number 1')
+  await expect(found).toContainText('author2')
+  await expect(log).toContainText(`${en.assistant.activity.collect('typescript')} · ${en.results.count(2)}`)
+
+  // A later batch adds to it, skipping posts already shown.
+  await sendEvent(electronApp, EventChannel.AgentPostsFound, { activityId: 'call-1', posts: [post(2), post(3)] })
+  await expect(found.getByRole('listitem')).toHaveCount(3)
+
+  // Finishing the call keeps its posts.
+  await sendEvent(electronApp, EventChannel.AgentActivity, { ...activity, status: 'done' })
+  await expect(found.getByRole('listitem')).toHaveCount(3)
+  await expect(log).toContainText(en.results.count(3))
+  // Posts in the chat can be opened, but not deleted.
+  await expect(found.getByRole('link', { name: en.results.openPost })).toHaveCount(3)
+  await expect(found.getByRole('button', { name: en.results.deletePost })).toHaveCount(0)
 })

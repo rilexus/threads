@@ -1,5 +1,7 @@
 /** Types the assistant's IPC channels share between main and the renderer. */
 
+import type { SearchResult } from './search'
+
 /** The longest message main accepts from the renderer. */
 export const MAX_AGENT_MESSAGE_LENGTH = 4_000
 
@@ -33,4 +35,12 @@ export interface AgentConfirmRequest {
   url: string
   /** The post's text, when the assistant read it earlier, or null. */
   text: string | null
+}
+
+/** Posts a tool call found, sent as soon as they're found. */
+export interface AgentPostsFound {
+  /** The tool call that found them: the `id` of its `AgentActivity`. */
+  activityId: string
+  /** Posts this call hasn't sent before. */
+  posts: SearchResult[]
 }
