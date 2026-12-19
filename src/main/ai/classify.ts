@@ -1,17 +1,23 @@
 import type { SearchResult } from '../../shared/search'
-import { classifyPost } from './agents'
+import { classifyBatch } from './agents'
 import { getSearch } from '../db'
 
-// How many posts to classify at the same time.
-const CONCURRENCY = 4
+// How many posts go in one classifier request. Each request repeats the
+// instructions and the preference, so bigger batches cost less per post.
+const BATCH_SIZE = 15
+// How many batches to classify at the same time.
+const CONCURRENCY = 2
+// How many times to send a batch again after its request fails.
+const RETRIES = 1
 
 /**
  * Classifies posts against the search's current preference. Does nothing when
  * the preference is empty. Saves nothing.
  *
- * A post the agent fails on stays unclassified. This never throws for a
- * single post. When `signal` cancels the work, the remaining posts stay
- * unclassified too, so check `signal.aborted` before using the results.
+ * Posts go to the agent in batches. A post the agent fails on, or leaves out
+ * of its answer, stays unclassified. This never throws. When `signal`
+ * cancels the work, the remaining posts stay unclassified too, so check
+ * `signal.aborted` before using the results.
  *
  * @returns The posts, each with its classification or null.
  */
@@ -40,24 +46,31 @@ export async function classifyAgainst(
   preference = preference.trim()
   if (!preference) return posts.map((post) => ({ ...post, match: null }))
 
-  const results: SearchResult[] = new Array(posts.length)
+  const results: SearchResult[] = posts.map((post) => ({ ...post, match: null }))
+  const batches: number[] = []
+  for (let start = 0; start < posts.length; start += BATCH_SIZE) batches.push(start)
   let next = 0
 
   async function worker(): Promise<void> {
-    while (next < posts.length) {
-      const index = next++
-      const post = posts[index]
-      results[index] = { ...post, match: null }
-      if (signal?.aborted) continue
-      try {
-        const { matches, reason } = await classifyPost({ post: post.text, preference }, signal)
-        results[index] = { ...post, match: { matches, preference, reason } }
-      } catch (error) {
-        if (!signal?.aborted) console.error(`Couldn't classify post ${post.id}:`, error)
+    while (next < batches.length) {
+      const start = batches[next++]
+      const batch = posts.slice(start, start + BATCH_SIZE)
+      for (let attempt = 0; attempt <= RETRIES && !signal?.aborted; attempt++) {
+        try {
+          const answers = await classifyBatch({ posts: batch.map((post) => post.text), preference }, signal)
+          answers.forEach((answer, i) => {
+            if (answer) results[start + i] = { ...batch[i], match: { ...answer, preference } }
+          })
+          break
+        } catch (error) {
+          if (!signal?.aborted) {
+            console.error(`Couldn't classify ${batch.length} posts (attempt ${attempt + 1}):`, error)
+          }
+        }
       }
     }
   }
 
-  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, posts.length) }, worker))
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, batches.length) }, worker))
   return results
 }

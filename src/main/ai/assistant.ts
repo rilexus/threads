@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { generateText, stepCountIs, type ModelMessage, type Tool } from 'ai'
+import { generateText, stepCountIs, type JSONValue, type ModelMessage, type Tool } from 'ai'
 import type {
   AgentActivity,
   AgentConfirmRequest,
@@ -18,6 +18,13 @@ import { findMatchingPosts } from './flows'
 const MAX_STEPS = 25
 // The longest conversation title, taken from the first message.
 const MAX_TITLE_LENGTH = 80
+// The most characters of a post's text the model sees in a tool result, and
+// in tool results from earlier messages. The app shows the person whole
+// posts, so the model needs only enough to judge and mention them.
+const POST_TEXT_LENGTH = 280
+const HISTORY_POST_TEXT_LENGTH = 100
+// The post fields the model sees. The ID repeats the address.
+const MODEL_POST_FIELDS = ['url', 'text', 'publishedAt', 'likeCount', 'replyCount', 'reason']
 
 const SYSTEM = [
   "You are the assistant in a desktop app that works on Threads (threads.com) for the user, in a Chrome tab signed in to the user's own account.",
@@ -99,10 +106,58 @@ function showPosts(
   if (fresh.length > 0) hooks.onPosts(toolCallId, fresh)
 }
 
+/** The start of `text`, ending in "…" when it's cut. */
+function truncate(text: string, length: number): string {
+  return text.length <= length ? text : `${text.slice(0, length - 1).trimEnd()}…`
+}
+
+/** Whether `value` looks like a post, as the tools return it or as the model sees it. */
+function isPostLike(value: unknown): value is Record<string, unknown> & { text: string } {
+  return typeof value === 'object' && value !== null && typeof (value as { text?: unknown }).text === 'string'
+}
+
+/**
+ * What the model sees of a tool's output: posts keep only the fields in
+ * MODEL_POST_FIELDS, with their text cut to `length` characters. Works on a
+ * list of posts and on an object with a `posts` list. Leaves other values
+ * alone.
+ */
+function forModel(value: unknown, length: number): unknown {
+  const shorten = (post: Record<string, unknown> & { text: string }) =>
+    Object.fromEntries(
+      MODEL_POST_FIELDS.filter((field) => post[field] !== undefined && post[field] !== null).map((field) => [
+        field,
+        field === 'text' ? truncate(post.text, length) : post[field]
+      ])
+    )
+  if (Array.isArray(value) && value.length > 0 && value.every(isPostLike)) return value.map(shorten)
+  if (typeof value === 'object' && value !== null && Array.isArray((value as { posts?: unknown }).posts)) {
+    return { ...value, posts: forModel((value as { posts: unknown }).posts, length) }
+  }
+  return value
+}
+
+/**
+ * Cuts the posts in earlier tool results down to HISTORY_POST_TEXT_LENGTH,
+ * so each new message doesn't send every post the conversation found again.
+ */
+function compactHistory(messages: ModelMessage[]): ModelMessage[] {
+  return messages.map((message) => {
+    if (message.role !== 'tool') return message
+    return {
+      ...message,
+      content: message.content.map((part) =>
+        part.type === 'tool-result' && part.output.type === 'json'
+          ? { ...part, output: { ...part.output, value: forModel(part.output.value, HISTORY_POST_TEXT_LENGTH) as JSONValue } }
+          : part
+      )
+    }
+  })
+}
+
 /** The start of `text` on one line, for a conversation's title. */
 function titleFrom(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length <= MAX_TITLE_LENGTH ? line : `${line.slice(0, MAX_TITLE_LENGTH - 1).trimEnd()}…`
+  return truncate(text.replace(/\s+/g, ' ').trim(), MAX_TITLE_LENGTH)
 }
 
 /** Saves the conversation, unless it was deleted, and reports it. */
@@ -215,6 +270,8 @@ function assistantTools(
       const execute = original.execute!
       const wrapped: Tool = {
         ...original,
+        // The model sees shortened posts. The history keeps this form too.
+        toModelOutput: ({ output }) => ({ type: 'json', value: forModel(output, POST_TEXT_LENGTH) as JSONValue }),
         execute: (input, options) => {
           const run = async () => {
             const activity = { id: options.toolCallId, tool: name, input: input as Record<string, unknown> }
@@ -281,7 +338,7 @@ export async function askAssistant(
     }
   }
   const conversation = current
-  const messages: ModelMessage[] = [...conversation.messages, { role: 'user', content: text }]
+  const messages: ModelMessage[] = [...compactHistory(conversation.messages), { role: 'user', content: text }]
   conversation.items.push({ kind: 'user', id: randomUUID(), text })
   save(conversation, hooks)
   const recording = recordingHooks(conversation, hooks)
