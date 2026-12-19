@@ -14,6 +14,8 @@ export interface AutoReplySettings {
   enabled: boolean
   /** The reply to post, at most MAX_REPLY_LENGTH characters. */
   text: string
+  /** Whether to reword the text a little for each post, keeping its details. */
+  vary: boolean
 }
 
 /** Whether `value` is valid auto-reply settings. */
@@ -23,6 +25,7 @@ export function isAutoReplySettings(value: unknown): value is AutoReplySettings 
     typeof settings === 'object' &&
     settings !== null &&
     typeof settings.enabled === 'boolean' &&
+    typeof settings.vary === 'boolean' &&
     typeof settings.text === 'string' &&
     settings.text.length <= MAX_REPLY_LENGTH
   )

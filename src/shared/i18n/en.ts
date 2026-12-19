@@ -143,6 +143,8 @@ export const en = {
     enable: 'Reply to every post the assistant finds',
     enableHint: "Replies are posted without asking. Posts you've already replied to from the app are skipped.",
     needsText: 'Write a reply below to turn this on.',
+    vary: 'Vary reply text',
+    varyHint: 'Rewords the text a little for each post and keeps its details, such as links, names, and numbers. Uses one AI request per reply.',
     text: 'Reply text',
     placeholder: 'For example: Thanks for sharing this!',
     count: (length: number, max: number) => `${length} of ${max} characters`,

@@ -286,10 +286,12 @@ test('turns auto reply on with a reply text and remembers both', async ({ window
   const panel = window.getByRole('complementary', { name: en.autoReply.title })
   const checkbox = panel.getByRole('checkbox', { name: en.autoReply.enable })
   const text = panel.getByRole('textbox', { name: en.autoReply.text })
+  const vary = panel.getByRole('checkbox', { name: en.autoReply.vary })
 
   // There's nothing to reply with yet, so it can't be turned on.
   await expect(checkbox).toBeDisabled()
   await expect(checkbox).not.toBeChecked()
+  await expect(vary).toBeDisabled()
   await expect(panel).toContainText(en.autoReply.needsText)
 
   await text.fill('Thanks for sharing!')
@@ -297,11 +299,14 @@ test('turns auto reply on with a reply text and remembers both', async ({ window
   await expect(checkbox).toBeEnabled()
   await checkbox.check()
   await expect(panel).toContainText(en.autoReply.enableHint)
+  await vary.check()
+  await expect(panel).toContainText(en.autoReply.varyHint)
 
   // Both are saved in main, so they come back after a reload.
   await window.reload()
   await window.getByRole('button', { name: en.appBar.assistant }).click()
   await expect(checkbox).toBeChecked()
+  await expect(vary).toBeChecked()
   await expect(text).toHaveValue('Thanks for sharing!')
 
   // Without text, it's off, even though it was on.
@@ -314,4 +319,17 @@ test('turns auto reply on with a reply text and remembers both', async ({ window
   await expect(text).toBeHidden()
   await panel.getByRole('button', { name: en.autoReply.show }).click()
   await expect(text).toHaveValue('')
+})
+
+test('shows the reply each auto reply posted', async ({ electronApp, window }) => {
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  const log = window.getByRole('log', { name: en.assistant.conversationLabel })
+  await sendEvent(electronApp, EventChannel.AgentActivity, {
+    id: 'auto-1',
+    tool: 'auto_reply',
+    input: { url: 'https://www.threads.com/@a/post/1', text: 'Thank you so much for sharing!' },
+    status: 'done'
+  } satisfies AgentActivity)
+  const row = log.getByRole('listitem').filter({ hasText: en.assistant.activity.autoReply })
+  await expect(row).toContainText('“Thank you so much for sharing!”')
 })

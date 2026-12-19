@@ -102,6 +102,12 @@ const ActivityText = styled.span`
   overflow-wrap: anywhere;
 `;
 
+// The reply an auto reply posts, under its row.
+const ReplyLine = styled.span`
+  color: ${({ theme }) => theme.colors.text};
+  white-space: pre-wrap;
+`;
+
 const spin = keyframes`
   to { transform: rotate(360deg); }
 `;
@@ -468,6 +474,9 @@ export function Assistant({ assistant }: AssistantProps) {
                         {item.posts.length > 0 && ` · ${t.results.count(item.posts.length)}`}
                         <VisuallyHidden>: {t.assistant.status[item.status]}</VisuallyHidden>
                       </span>
+                      {item.tool === "auto_reply" && typeof item.input.text === "string" && (
+                        <ReplyLine>“{item.input.text}”</ReplyLine>
+                      )}
                       {item.status === "failed" && item.error && <span>{item.error}</span>}
                     </ActivityText>
                   </ActivityLine>

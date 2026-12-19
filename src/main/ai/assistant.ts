@@ -19,7 +19,7 @@ import {
   replyToPost,
   type PostsReport
 } from '../threads'
-import { deepseek } from './agents'
+import { deepseek, varyReply } from './agents'
 import { findMatchingPosts } from './flows'
 
 // The most model calls one reply can take. Each tool round trip is one.
@@ -35,6 +35,8 @@ const HISTORY_POST_TEXT_LENGTH = 100
 const AUTO_REPLY_PAUSE: [number, number] = [2_000, 5_000]
 // Auto replies for a tool call stop after this many failures in a row.
 const MAX_AUTO_REPLY_FAILURES = 2
+// How many earlier variations of the reply to pass, so a new one differs.
+const VARIATIONS_TO_AVOID = 3
 // The tool name auto replies show under in the conversation.
 const AUTO_REPLY_TOOL = 'auto_reply'
 // The post fields the model sees. The ID repeats the address.
@@ -265,6 +267,8 @@ function confirm(
 /** What happened to one auto reply. */
 interface AutoReplyResult {
   url: string
+  /** The reply posted, which differs from the user's text when it was varied. */
+  text?: string
   status: 'replied' | 'sent_unconfirmed' | 'failed'
   error?: string
 }
@@ -279,8 +283,40 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 /**
+ * The details a reworded reply must keep word for word: links, email
+ * addresses, @handles, and numbers, without punctuation that ends a sentence.
+ */
+export function replyDetails(text: string): string[] {
+  const found = text.match(/https?:\/\/\S+|[\w.+-]+@[\w-]+(?:\.[\w-]+)+|@[\w.]+|\d(?:[\d.,:/-]*\d)?/g) ?? []
+  return found.map((detail) => detail.replace(/[.,!?;:)\]]+$/, '')).filter(Boolean)
+}
+
+/**
+ * A slightly reworded version of `text` for one auto reply. Falls back to
+ * `text` when the request fails, or the variation is empty, too long, or
+ * lost a detail such as a link or a number.
+ *
+ * @param avoid Earlier variations, to word this one differently.
+ * @throws Only when `signal` aborts.
+ */
+async function variation(text: string, avoid: string[], signal: AbortSignal): Promise<string> {
+  try {
+    let varied = (await varyReply(text, avoid.slice(-VARIATIONS_TO_AVOID), signal)).trim()
+    // Models sometimes quote their answer.
+    if (/^["“«].*["”»]$/s.test(varied)) varied = varied.slice(1, -1).trim()
+    const keepsDetails = replyDetails(text).every((detail) => varied.includes(detail))
+    if (varied && varied.length <= MAX_REPLY_LENGTH && keepsDetails) return varied
+    console.warn('[assistant] The varied reply lost a detail or was too long, so the original is used.')
+  } catch (error) {
+    if (signal.aborted) throw error
+    console.error('[assistant] Varying the reply failed, so the original is used:', error)
+  }
+  return text
+}
+
+/**
  * Replies with `text` to each post at `urls` the assistant hasn't replied to
- * before, one at a time, with a pause between replies. Each reply shows in
+ * before, reworded for each post when `vary` is set, one at a time, with a pause between replies. Each reply shows in
  * the conversation as its own activity. Stops when `signal` aborts or after
  * MAX_AUTO_REPLY_FAILURES failures in a row.
  *
@@ -290,11 +326,13 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 async function autoReply(
   hooks: AssistantHooks,
   urls: string[],
-  text: string,
+  { text, vary }: { text: string; vary: boolean },
   signal: AbortSignal
 ): Promise<{ results: AutoReplyResult[]; skipped: number }> {
   const pending = urls.filter((url) => !hasRepliedTo(url))
   const results: AutoReplyResult[] = []
+  // The variations posted so far.
+  const used: string[] = []
   let failures = 0
   for (const url of pending) {
     if (signal.aborted || failures >= MAX_AUTO_REPLY_FAILURES) break
@@ -306,9 +344,15 @@ async function autoReply(
     const activity = { id: randomUUID(), tool: AUTO_REPLY_TOOL, input: { url, text } }
     hooks.onActivity({ ...activity, status: 'running' })
     try {
-      const { status } = await replyToPost(await hooks.getPage(), { url, text }, { signal })
-      recordReply(url, text, 'auto')
-      results.push({ url, status })
+      const reply = vary ? await variation(text, used, signal) : text
+      if (reply !== text) {
+        used.push(reply)
+        // Show the reply that's actually posted.
+        hooks.onActivity({ ...activity, input: { url, text: reply }, status: 'running' })
+      }
+      const { status } = await replyToPost(await hooks.getPage(), { url, text: reply }, { signal })
+      recordReply(url, reply, 'auto')
+      results.push({ url, status, text: reply })
       failures = 0
       hooks.onActivity({ ...activity, status: 'done' })
     } catch (error) {
@@ -398,10 +442,10 @@ function assistantTools(
               hooks.onActivity({ ...activity, status: 'done' })
 
               // With auto reply on, reply to every post this call found.
-              const text = getActiveAutoReply()
+              const settings = getActiveAutoReply()
               const urls = [...(shown.get(options.toolCallId) ?? [])].filter(isThreadsUrl)
-              if (!text || urls.length === 0) return output
-              const { results, skipped } = await autoReply(hooks, urls, text, signal)
+              if (!settings || urls.length === 0) return output
+              const { results, skipped } = await autoReply(hooks, urls, settings, signal)
               const autoReplies = { autoReplies: results, alreadyRepliedTo: skipped }
               return Array.isArray(output) ? { posts: output, ...autoReplies } : { ...(output as object), ...autoReplies }
             } catch (error) {

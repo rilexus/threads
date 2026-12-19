@@ -40,6 +40,13 @@ export function AutoReplyPanel({ settings, onChange, collapsed, onToggle }: Auto
             hint={hasText ? t.autoReply.enableHint : t.autoReply.needsText}
             onChange={(enabled) => onChange({ ...settings, enabled })}
           />
+          <Checkbox
+            label={t.autoReply.vary}
+            checked={settings.vary}
+            disabled={!hasText}
+            hint={t.autoReply.varyHint}
+            onChange={(vary) => onChange({ ...settings, vary })}
+          />
           <TextArea
             label={t.autoReply.text}
             placeholder={t.autoReply.placeholder}

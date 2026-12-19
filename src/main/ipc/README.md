@@ -72,7 +72,7 @@ stops sending once that window closes. The crawl itself keeps going until it's s
 | `SettingsGetLlmKey` | None | `LlmKeyState` | Reports whether an LLM API key is saved. |
 | `SettingsSetLlmKey` | `string \| null` | `LlmKeyState` | Saves the key, encrypted, or removes it when you pass null. |
 | `SettingsGetAutoReply` | None | `AutoReplySettings` | Returns whether auto reply is on, and its reply text. |
-| `SettingsSetAutoReply` | `AutoReplySettings` | `void` | Saves the auto-reply settings. With auto reply on and a text, the assistant replies to every post a tool call finds, without asking, and skips posts it replied to before. |
+| `SettingsSetAutoReply` | `AutoReplySettings` | `void` | Saves the auto-reply settings. With auto reply on and a text, the assistant replies to every post a tool call finds, without asking, and skips posts it replied to before. With `vary` on, each reply is reworded a little first; a variation that drops a link, email, @handle, or number is replaced by the original text. |
 
 ### Assistant
 
@@ -109,7 +109,7 @@ so each handler checks its arguments before it uses them:
 - Search names must be 1 to `MAX_SEARCH_NAME_LENGTH` characters after trimming.
 - LLM API keys must be 1 to `MAX_LLM_KEY_LENGTH` characters after trimming.
 - Assistant messages must be 1 to `MAX_AGENT_MESSAGE_LENGTH` characters after trimming.
-- Auto-reply settings must pass `isAutoReplySettings`: a boolean and a text of at most
+- Auto-reply settings must pass `isAutoReplySettings`: two booleans and a text of at most
   `MAX_REPLY_LENGTH` characters.
 - Conversation IDs must pass `isConversationId`: 1 to `MAX_CONVERSATION_ID_LENGTH` letters,
   digits, underscores, and dashes.

@@ -146,6 +146,8 @@ export const de: Messages = {
     enable: 'Auf jeden Beitrag antworten, den der Assistent findet',
     enableHint: 'Antworten werden ohne Nachfrage gepostet. Beiträge, auf die du aus der App schon geantwortet hast, werden übersprungen.',
     needsText: 'Schreib unten eine Antwort, um das einzuschalten.',
+    vary: 'Antworttext variieren',
+    varyHint: 'Formuliert den Text für jeden Beitrag etwas um und behält Details wie Links, Namen und Zahlen bei. Braucht eine KI-Anfrage pro Antwort.',
     text: 'Antworttext',
     placeholder: 'Zum Beispiel: Danke fürs Teilen!',
     count: (length: number, max: number) => `${length} von ${max} Zeichen`,

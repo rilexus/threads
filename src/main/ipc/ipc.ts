@@ -137,7 +137,7 @@ export function registerIpcHandlers(): void {
 
   handle(InvokeChannel.SettingsSetAutoReply, (_event, settings) => {
     if (!isAutoReplySettings(settings)) throw new TypeError('Invalid auto-reply settings')
-    setAutoReply({ enabled: settings.enabled, text: settings.text })
+    setAutoReply({ enabled: settings.enabled, text: settings.text, vary: settings.vary })
   })
 
   handle(InvokeChannel.SettingsSetLlmKey, (_event, key) => {
