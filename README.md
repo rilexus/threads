@@ -178,6 +178,11 @@ When you click a search's play button, the main process does the following:
    1. Scrolls with the mouse wheel by a random distance, sometimes back up, and pauses for a
       random time.
 
+The assistant works in its own Chrome tab. It gets the flows in `src/main/threads/flows.ts` as
+tools: search, read posts, scroll, collect posts, and like a post. Tool calls run one at a time,
+because they share the tab. Before each like, the app asks you in the conversation, and the like
+waits for your answer.
+
 Searches, their posts, and your settings are stored in a SQLite database,
 `~/Library/Application Support/threads/threads.db`. The interface shows posts as plain text. It
 never renders HTML from the page.
@@ -194,9 +199,10 @@ src/
 │   ├── menu/           # The menu bar, with Settings in the app menu
 │   ├── db/             # SQLite database: searches, posts, and settings
 │   ├── settings/       # Appearance, language and main-process messages, and the LLM API key
-│   ├── ai/             # The LLM agent and post classification
+│   ├── ai/             # Post classification and the assistant
 │   ├── browser/        # Chrome: launcher, CDP client, page automation and flows, person-like scrolling
-│   └── crawler/        # The Threads crawl
+│   ├── threads/        # Threads pages: reading posts, finding buttons, and the flows agents use
+│   └── crawler/        # The Chrome connection and the crawl that keeps a search running
 ├── preload/
 │   └── index.ts        # window.api: invoke() and on()
 ├── renderer/src/

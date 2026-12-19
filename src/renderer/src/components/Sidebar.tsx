@@ -278,7 +278,7 @@ export function SidebarItem({
   );
 }
 
-const FooterButton = styled.button`
+const FooterButton = styled.button<{ $selected?: boolean }>`
   display: flex;
   align-items: center;
   gap: ${({ theme }) => theme.space(2)};
@@ -287,14 +287,14 @@ const FooterButton = styled.button`
   padding: ${({ theme }) => `${theme.space(1)} ${theme.space(2)}`};
   border: none;
   border-radius: 6px;
-  background: transparent;
-  color: ${({ theme }) => theme.colors.text};
+  background: ${({ theme, $selected }) => ($selected ? theme.colors.accent : "transparent")};
+  color: ${({ theme, $selected }) => ($selected ? theme.colors.onAccent : theme.colors.text)};
   font: inherit;
   text-align: left;
   cursor: pointer;
 
   &:hover {
-    background: ${({ theme }) => theme.colors.border};
+    background: ${({ theme, $selected }) => ($selected ? theme.colors.accent : theme.colors.border)};
   }
 
   &:focus-visible {
@@ -332,6 +332,48 @@ export function SidebarSettingsButton({ ref, onClick, children }: SidebarSetting
     </FooterButton>
   );
 }
+
+function ChatIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+interface SidebarAssistantButtonProps {
+  selected: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}
+
+/** Shows the assistant in place of a search's posts. Goes in the sidebar's footer. */
+export function SidebarAssistantButton({ selected, onClick, children }: SidebarAssistantButtonProps) {
+  return (
+    <FooterButton
+      type="button"
+      onClick={onClick}
+      $selected={selected}
+      aria-current={selected ? "page" : undefined}
+    >
+      <ChatIcon />
+      {children}
+    </FooterButton>
+  );
+}
+
+/** Stacks the buttons in the sidebar's footer. */
+export const SidebarFooter = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space(1)};
+`;
 
 function PlusIcon() {
   return (

@@ -47,7 +47,7 @@ let provider: { apiKey: string | undefined; deepseek: ReturnType<typeof createDe
  * Returns a DeepSeek model, authenticated with the key saved in Settings or,
  * when none is saved, `DEEPSEEK_API_KEY` from `.env`.
  */
-async function deepseek(modelId: string): Promise<LanguageModel> {
+export async function deepseek(modelId: string): Promise<LanguageModel> {
   const apiKey = (await getLlmKey()) ?? readEnv('DEEPSEEK_API_KEY')
   if (!provider || provider.apiKey !== apiKey) {
     provider = { apiKey, deepseek: createDeepSeek({ apiKey }) }

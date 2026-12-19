@@ -5,7 +5,14 @@ import { Button } from "./components/Button";
 import { FilterBar } from "./components/FilterBar";
 import { SearchDialog } from "./components/SearchDialog";
 import { SearchResults } from "./components/SearchResults";
-import { Sidebar, SidebarItem, SidebarSettingsButton } from "./components/Sidebar";
+import { Assistant } from "./components/Assistant";
+import {
+  Sidebar,
+  SidebarAssistantButton,
+  SidebarFooter,
+  SidebarItem,
+  SidebarSettingsButton,
+} from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import type { SearchSettings } from "../../shared/searches";
 import { fromRecord, insertAt, mergePosts, type Search } from "./search";
@@ -16,6 +23,7 @@ import { isWithinTimeRange, type SearchResult } from "../../shared/search";
 import { useI18n } from "./i18n";
 import { useStoredBoolean } from "./hooks/useStoredBoolean";
 import { useSidebarMenuToggle } from "./hooks/useSidebarMenuToggle";
+import { useAssistant } from "./hooks/useAssistant";
 
 const Layout = styled.div`
   display: flex;
@@ -88,6 +96,12 @@ export function App() {
   const [filterBarCollapsed, setFilterBarCollapsed] = useStoredBoolean("filterBarCollapsed", false);
   // Whether the settings page shows instead of the selected search's posts.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Whether the assistant shows instead of the selected search's posts.
+  const [assistantOpen, setAssistantOpen] = useState(false);
+  const assistant = useAssistant(
+    (error) => t.assistant.failed(ipcErrorMessage(error)),
+    t.assistant.stopped,
+  );
   // While settings show, the menu toggles the settings sidebar instead.
   useSidebarMenuToggle(sidebarCollapsed, setSidebarCollapsed, !settingsOpen);
   // The search the person asked to delete, until they confirm or cancel.
@@ -131,6 +145,7 @@ export function App() {
   function selectSearch(id: string) {
     setSelectedId(id);
     setSettingsOpen(false);
+    setAssistantOpen(false);
   }
 
   // Event: main reports window focus changes. The cleanup stops listening.
@@ -372,9 +387,17 @@ export function App() {
             onAdd={() => setSearchDialogOpen(true)}
             addLabel={t.sidebar.newSearch}
             footer={
-              <SidebarSettingsButton ref={settingsButtonRef} onClick={() => setSettingsOpen(true)}>
-                {t.sidebar.settings}
-              </SidebarSettingsButton>
+              <SidebarFooter>
+                <SidebarAssistantButton
+                  selected={assistantOpen}
+                  onClick={() => setAssistantOpen(true)}
+                >
+                  {t.sidebar.assistant}
+                </SidebarAssistantButton>
+                <SidebarSettingsButton ref={settingsButtonRef} onClick={() => setSettingsOpen(true)}>
+                  {t.sidebar.settings}
+                </SidebarSettingsButton>
+              </SidebarFooter>
             }
             collapsed={sidebarCollapsed}
             onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
@@ -385,7 +408,7 @@ export function App() {
             {searches.map((search) => (
               <SidebarItem
                 key={search.id}
-                selected={search.id === selectedId}
+                selected={!assistantOpen && search.id === selectedId}
                 onSelect={() => selectSearch(search.id)}
                 onPlay={() => playSearch(search)}
                 playLabel={t.sidebar.play(search.filters.query.trim() || search.name)}
@@ -401,44 +424,50 @@ export function App() {
             ))}
           </Sidebar>
           <Center>
-            <Main>
-              <Status role="status" aria-live="polite">
-                {(browserState.status === "done" ||
-                  browserState.status === "failed") &&
-                  browserState.message}
-              </Status>
-              {deletedPosts.length > 0 && (
-                <UndoBar
-                  message={t.results.postDeleted}
-                  undoLabel={t.results.undo}
-                  dismissLabel={t.results.dismiss}
-                  onUndo={undoDelete}
-                  onDismiss={() => setDeletedPosts([])}
+            {assistantOpen ? (
+              <Assistant assistant={assistant} />
+            ) : (
+              <Main>
+                <Status role="status" aria-live="polite">
+                  {(browserState.status === "done" ||
+                    browserState.status === "failed") &&
+                    browserState.message}
+                </Status>
+                {deletedPosts.length > 0 && (
+                  <UndoBar
+                    message={t.results.postDeleted}
+                    undoLabel={t.results.undo}
+                    dismissLabel={t.results.dismiss}
+                    onUndo={undoDelete}
+                    onDismiss={() => setDeletedPosts([])}
+                  />
+                )}
+                <SearchResults
+                  onDelete={(post) => {
+                    if (selectedSearch) void deletePost(selectedSearch.id, post);
+                  }}
+                  searchName={selectedSearch?.name ?? null}
+                  results={visiblePosts}
+                  hiddenCount={hiddenCount}
+                  crawling={
+                    browserState.status === "running" &&
+                    browserState.task === selectedSearch?.id
+                  }
                 />
-              )}
-              <SearchResults
-                onDelete={(post) => {
-                  if (selectedSearch) void deletePost(selectedSearch.id, post);
-                }}
-                searchName={selectedSearch?.name ?? null}
-                results={visiblePosts}
-                hiddenCount={hiddenCount}
-                crawling={
-                  browserState.status === "running" &&
-                  browserState.task === selectedSearch?.id
-                }
-              />
-            </Main>
+              </Main>
+            )}
           </Center>
-          <FilterBar
-            collapsed={filterBarCollapsed}
-            onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
-            searchName={selectedSearch?.name ?? null}
-            filters={selectedSearch?.filters ?? null}
-            onChange={(filters) => {
-              if (selectedSearch) setSearchSettings(selectedSearch.id, filters);
-            }}
-          />
+          {!assistantOpen && (
+            <FilterBar
+              collapsed={filterBarCollapsed}
+              onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
+              searchName={selectedSearch?.name ?? null}
+              filters={selectedSearch?.filters ?? null}
+              onChange={(filters) => {
+                if (selectedSearch) setSearchSettings(selectedSearch.id, filters);
+              }}
+            />
+          )}
         </>
       )}
       <ConfirmDialog

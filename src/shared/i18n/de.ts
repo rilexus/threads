@@ -16,6 +16,7 @@ export const de: Messages = {
     hide: 'Seitenleiste ausblenden',
     resize: 'Größe der Seitenleiste ändern',
     settings: 'Einstellungen',
+    assistant: 'Assistent',
   },
   settings: {
     title: 'Einstellungen',
@@ -123,6 +124,44 @@ export const de: Messages = {
     deleteSearchFailed: (reason) => `Die Suche konnte nicht gelöscht werden: ${reason}`,
     restorePostFailed:
       'Der Beitrag konnte nicht wiederhergestellt werden. Vielleicht wurde seine Suche gelöscht oder ein Suchlauf hat ihn erneut gespeichert.',
+  },
+  assistant: {
+    title: 'Assistent',
+    newConversation: 'Neue Unterhaltung',
+    intro:
+      'Bitte den Assistenten, Beiträge auf Threads zu finden oder zu liken. Er arbeitet in einem eigenen Chrome-Tab und fragt dich, bevor er einen Beitrag likt.',
+    conversationLabel: 'Unterhaltung mit dem Assistenten',
+    inputLabel: 'Nachricht an den Assistenten',
+    placeholder: 'Zum Beispiel: Finde 10 aktuelle Beiträge über TypeScript',
+    inputHint: 'Drücke Return zum Senden und Umschalt-Return für eine neue Zeile.',
+    send: 'Senden',
+    stop: 'Stoppen',
+    working: 'Arbeitet …',
+    you: 'Du',
+    assistant: 'Assistent',
+    stopped: 'Gestoppt.',
+    failed: (reason: string) => `Der Assistent konnte nicht fertig werden: ${reason}`,
+    activity: {
+      search: (query: string) => `Threads nach „${query}“ durchsuchen`,
+      read: 'Beiträge auf der Seite lesen',
+      scroll: 'Für mehr Beiträge scrollen',
+      collect: (query: string) => `Beiträge über „${query}“ sammeln`,
+      like: 'Einen Beitrag liken',
+      other: (name: string) => `${name} ausführen`,
+    },
+    status: {
+      running: 'Läuft',
+      done: 'Erledigt',
+      failed: 'Fehlgeschlagen',
+      declined: 'Übersprungen',
+    },
+    confirmTitle: 'Diesen Beitrag liken?',
+    confirmNoText: 'Der Assistent hat den Text dieses Beitrags nicht gelesen.',
+    like: 'Liken',
+    dontLike: 'Nicht liken',
+    allowed: 'Du hast das Liken erlaubt.',
+    declined: 'Du hast dich gegen das Liken entschieden.',
+    openPost: 'Beitrag öffnen',
   },
   errors: {
     chromeNotFound:

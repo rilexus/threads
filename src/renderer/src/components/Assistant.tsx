@@ -1,0 +1,444 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import styled, { keyframes } from "styled-components";
+import { MAX_AGENT_MESSAGE_LENGTH, type AgentActivityStatus } from "../../../shared/agent";
+import type { Messages } from "../../../shared/i18n";
+import type { AssistantItem, AssistantState } from "../hooks/useAssistant";
+import { useI18n } from "../i18n";
+import { Button } from "./Button";
+
+const THREADS_ORIGIN = "https://www.threads.com";
+
+const Panel = styled.section`
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+`;
+
+const Header = styled.header`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${({ theme }) => theme.space(3)};
+  padding: ${({ theme }) => `${theme.space(3)} ${theme.space(4)}`};
+  border-bottom: 1px solid ${({ theme }) => theme.colors.border};
+`;
+
+const Title = styled.h2`
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+`;
+
+const Log = styled.ol`
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space(3)};
+  margin: 0;
+  padding: ${({ theme }) => theme.space(4)};
+  overflow-y: auto;
+  list-style: none;
+`;
+
+const Intro = styled.p`
+  max-width: 52ch;
+  margin: auto;
+  color: ${({ theme }) => theme.colors.textSecondary};
+  text-align: center;
+`;
+
+// Messages keep the line breaks people and the model type.
+const Bubble = styled.li<{ $mine?: boolean }>`
+  align-self: ${({ $mine }) => ($mine ? "flex-end" : "flex-start")};
+  max-width: min(72ch, 85%);
+  padding: ${({ theme }) => `${theme.space(2)} ${theme.space(3)}`};
+  border-radius: ${({ theme }) => theme.radius};
+  background: ${({ theme, $mine }) => ($mine ? theme.colors.accent : theme.colors.surface)};
+  color: ${({ theme, $mine }) => ($mine ? theme.colors.onAccent : theme.colors.text)};
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
+const ErrorText = styled.li`
+  align-self: flex-start;
+  max-width: min(72ch, 85%);
+  color: ${({ theme }) => theme.colors.danger};
+  font-size: 13px;
+  overflow-wrap: anywhere;
+`;
+
+const ActivityRow = styled.li`
+  display: flex;
+  align-items: flex-start;
+  gap: ${({ theme }) => theme.space(2)};
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
+const ActivityText = styled.span`
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+`;
+
+const spin = keyframes`
+  to { transform: rotate(360deg); }
+`;
+
+const StatusIcon = styled.span<{ $status: AgentActivityStatus }>`
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  color: ${({ theme, $status }) => ($status === "failed" ? theme.colors.danger : theme.colors.textSecondary)};
+
+  svg {
+    animation: ${({ $status }) => ($status === "running" ? spin : "none")} 900ms linear infinite;
+  }
+`;
+
+const VisuallyHidden = styled.span`
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+`;
+
+const Card = styled.li`
+  align-self: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space(2)};
+  width: min(56ch, 100%);
+  padding: ${({ theme }) => theme.space(3)};
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: ${({ theme }) => theme.radius};
+  background: ${({ theme }) => theme.colors.background};
+`;
+
+const CardTitle = styled.h3`
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+`;
+
+const Quote = styled.p`
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
+const Secondary = styled.p`
+  margin: 0;
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.textSecondary};
+  overflow-wrap: anywhere;
+`;
+
+const Link = styled.a`
+  align-self: flex-start;
+  font-size: 13px;
+  color: ${({ theme }) => theme.colors.accent};
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.accent};
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+`;
+
+const Actions = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  gap: ${({ theme }) => theme.space(2)};
+`;
+
+const Composer = styled.form`
+  display: flex;
+  flex-direction: column;
+  gap: ${({ theme }) => theme.space(1)};
+  padding: ${({ theme }) => theme.space(4)};
+  border-top: 1px solid ${({ theme }) => theme.colors.border};
+`;
+
+const InputRow = styled.div`
+  display: flex;
+  align-items: flex-end;
+  gap: ${({ theme }) => theme.space(2)};
+`;
+
+const Input = styled.textarea`
+  flex: 1;
+  min-height: 40px;
+  max-height: 160px;
+  padding: ${({ theme }) => `${theme.space(2)} ${theme.space(3)}`};
+  border: 1px solid ${({ theme }) => theme.colors.border};
+  border-radius: 8px;
+  background: ${({ theme }) => theme.colors.background};
+  color: ${({ theme }) => theme.colors.text};
+  font: inherit;
+  line-height: 1.4;
+  resize: none;
+  field-sizing: content;
+
+  &::placeholder {
+    color: ${({ theme }) => theme.colors.textSecondary};
+  }
+
+  &:focus-visible {
+    outline: 2px solid ${({ theme }) => theme.colors.accent};
+    outline-offset: -1px;
+  }
+`;
+
+const Hint = styled.p`
+  margin: 0;
+  font-size: 12px;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
+/** What a tool call does, in the interface language. */
+function activityLabel(t: Messages, tool: string, input: Record<string, unknown>): string {
+  const query = typeof input.query === "string" ? input.query : "";
+  switch (tool) {
+    case "threads_search":
+      return t.assistant.activity.search(query);
+    case "threads_read_posts":
+      return t.assistant.activity.read;
+    case "threads_scroll":
+      return t.assistant.activity.scroll;
+    case "threads_collect_posts":
+      return t.assistant.activity.collect(query);
+    case "threads_like_post":
+      return t.assistant.activity.like;
+    default:
+      return t.assistant.activity.other(tool);
+  }
+}
+
+/** Whether `url` is safe to link to: an address on Threads. It comes from the model. */
+function isThreadsUrl(url: string): boolean {
+  return URL.canParse(url) && new URL(url).origin === THREADS_ORIGIN;
+}
+
+function StatusGlyph({ status }: { status: AgentActivityStatus }) {
+  switch (status) {
+    case "running":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <circle cx="6" cy="6" r="4.5" fill="none" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" />
+          <path d="M6 1.5a4.5 4.5 0 0 1 4.5 4.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    case "done":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2.5 6.5l2.2 2.2 4.8-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case "failed":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+    case "declined":
+      return (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+          <path d="M2.5 6h7" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      );
+  }
+}
+
+interface ConfirmCardProps {
+  item: Extract<AssistantItem, { kind: "confirm" }>;
+  onAnswer: (allowed: boolean) => void;
+}
+
+/** Asks the person to allow a like, inside the conversation. */
+function ConfirmCard({ item, onAnswer }: ConfirmCardProps) {
+  const { t } = useI18n();
+  const titleId = useId();
+  const likeRef = useRef<HTMLButtonElement>(null);
+  const open = item.allowed === null;
+
+  // The assistant waits for this answer, so take the person straight to it.
+  useEffect(() => {
+    if (open) likeRef.current?.focus();
+  }, [open]);
+
+  return (
+    <Card role="group" aria-labelledby={titleId}>
+      <CardTitle id={titleId}>{t.assistant.confirmTitle}</CardTitle>
+      {item.text ? <Quote>{item.text}</Quote> : <Secondary>{t.assistant.confirmNoText}</Secondary>}
+      {isThreadsUrl(item.url) && (
+        <Link href={item.url} target="_blank" rel="noreferrer">
+          {t.assistant.openPost}
+        </Link>
+      )}
+      {open ? (
+        <Actions>
+          <Button type="button" onClick={() => onAnswer(false)}>
+            {t.assistant.dontLike}
+          </Button>
+          <Button ref={likeRef} type="button" $primary onClick={() => onAnswer(true)}>
+            {t.assistant.like}
+          </Button>
+        </Actions>
+      ) : (
+        <Secondary>{item.allowed ? t.assistant.allowed : t.assistant.declined}</Secondary>
+      )}
+    </Card>
+  );
+}
+
+interface AssistantProps {
+  assistant: AssistantState;
+}
+
+/**
+ * A conversation with the assistant, which works on Threads with tools. Tool
+ * calls show as rows between the messages, and likes wait for the person's
+ * answer in a card.
+ */
+export function Assistant({ assistant }: AssistantProps) {
+  const { t } = useI18n();
+  const { items, working, send, stop, reset, answer } = assistant;
+  const [draft, setDraft] = useState("");
+  const id = useId();
+  const titleId = `${id}-title`;
+  const hintId = `${id}-hint`;
+  const logRef = useRef<HTMLOListElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const message = draft.trim();
+  const canSend = !working && message.length > 0 && message.length <= MAX_AGENT_MESSAGE_LENGTH;
+
+  // Keep the newest entry in view.
+  useEffect(() => {
+    const log = logRef.current;
+    if (log) log.scrollTop = log.scrollHeight;
+  }, [items, working]);
+
+  function submit() {
+    if (!canSend) return;
+    send(message);
+    setDraft("");
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // Return sends, Shift-Return adds a line. Return while an input method
+    // composes text confirms the text instead.
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      submit();
+    }
+  }
+
+  function startOver() {
+    reset();
+    setDraft("");
+    inputRef.current?.focus();
+  }
+
+  return (
+    <Panel aria-labelledby={titleId}>
+      <Header>
+        <Title id={titleId}>{t.assistant.title}</Title>
+        <Button type="button" onClick={startOver} disabled={items.length === 0}>
+          {t.assistant.newConversation}
+        </Button>
+      </Header>
+      <Log ref={logRef} role="log" aria-label={t.assistant.conversationLabel}>
+        {items.length === 0 && <Intro>{t.assistant.intro}</Intro>}
+        {items.map((item) => {
+          switch (item.kind) {
+            case "user":
+              return (
+                <Bubble key={item.id} $mine>
+                  <VisuallyHidden>{t.assistant.you}: </VisuallyHidden>
+                  {item.text}
+                </Bubble>
+              );
+            case "reply":
+              return (
+                <Bubble key={item.id}>
+                  <VisuallyHidden>{t.assistant.assistant}: </VisuallyHidden>
+                  {item.text}
+                </Bubble>
+              );
+            case "error":
+              return <ErrorText key={item.id}>{item.text}</ErrorText>;
+            case "activity":
+              return (
+                <ActivityRow key={item.id}>
+                  <StatusIcon $status={item.status}>
+                    <StatusGlyph status={item.status} />
+                  </StatusIcon>
+                  <ActivityText>
+                    <span>
+                      {activityLabel(t, item.tool, item.input)}
+                      <VisuallyHidden>: {t.assistant.status[item.status]}</VisuallyHidden>
+                    </span>
+                    {item.status === "failed" && item.error && <span>{item.error}</span>}
+                  </ActivityText>
+                </ActivityRow>
+              );
+            case "confirm":
+              return (
+                <ConfirmCard key={item.id} item={item} onAnswer={(allowed) => answer(item.id, allowed)} />
+              );
+          }
+        })}
+        {working && (
+          <ActivityRow aria-hidden="true">
+            <StatusIcon $status="running">
+              <StatusGlyph status="running" />
+            </StatusIcon>
+            <span>{t.assistant.working}</span>
+          </ActivityRow>
+        )}
+      </Log>
+      <Composer
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <InputRow>
+          <Input
+            ref={inputRef}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={onKeyDown}
+            rows={1}
+            maxLength={MAX_AGENT_MESSAGE_LENGTH}
+            placeholder={t.assistant.placeholder}
+            aria-label={t.assistant.inputLabel}
+            aria-describedby={hintId}
+          />
+          {working ? (
+            <Button type="button" onClick={stop}>
+              {t.assistant.stop}
+            </Button>
+          ) : (
+            <Button type="submit" $primary disabled={!canSend}>
+              {t.assistant.send}
+            </Button>
+          )}
+        </InputRow>
+        <Hint id={hintId}>{t.assistant.inputHint}</Hint>
+      </Composer>
+    </Panel>
+  );
+}

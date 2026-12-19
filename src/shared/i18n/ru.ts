@@ -21,6 +21,7 @@ export const ru: Messages = {
     hide: 'Скрыть боковую панель',
     resize: 'Изменить ширину боковой панели',
     settings: 'Настройки',
+    assistant: 'Ассистент',
   },
   settings: {
     title: 'Настройки',
@@ -134,6 +135,44 @@ export const ru: Messages = {
     deleteSearchFailed: (reason) => `Не удалось удалить поиск: ${reason}`,
     restorePostFailed:
       'Не удалось восстановить пост. Возможно, его поиск удалён или сбор сохранил пост заново.',
+  },
+  assistant: {
+    title: 'Ассистент',
+    newConversation: 'Новый разговор',
+    intro:
+      'Попросите ассистента найти посты в Threads или поставить им лайк. Он работает в отдельной вкладке Chrome и спрашивает вас перед каждым лайком.',
+    conversationLabel: 'Разговор с ассистентом',
+    inputLabel: 'Сообщение ассистенту',
+    placeholder: 'Например: найди 10 свежих постов о TypeScript',
+    inputHint: 'Return — отправить, Shift-Return — новая строка.',
+    send: 'Отправить',
+    stop: 'Остановить',
+    working: 'Работает…',
+    you: 'Вы',
+    assistant: 'Ассистент',
+    stopped: 'Остановлено.',
+    failed: (reason: string) => `Ассистент не смог закончить: ${reason}`,
+    activity: {
+      search: (query: string) => `Поиск в Threads: «${query}»`,
+      read: 'Чтение постов на странице',
+      scroll: 'Прокрутка для новых постов',
+      collect: (query: string) => `Сбор постов о «${query}»`,
+      like: 'Лайк посту',
+      other: (name: string) => `Запуск ${name}`,
+    },
+    status: {
+      running: 'Выполняется',
+      done: 'Готово',
+      failed: 'Ошибка',
+      declined: 'Пропущено',
+    },
+    confirmTitle: 'Поставить лайк этому посту?',
+    confirmNoText: 'Ассистент не читал текст этого поста.',
+    like: 'Лайкнуть',
+    dontLike: 'Не лайкать',
+    allowed: 'Вы разрешили лайк.',
+    declined: 'Вы решили не ставить лайк.',
+    openPost: 'Открыть пост',
   },
   errors: {
     chromeNotFound:

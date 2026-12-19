@@ -8,6 +8,7 @@
  */
 
 import type { CrawlSummary, PostsFound, SearchFilter, SearchResult, TimeRange } from './search'
+import type { AgentActivity, AgentConfirmRequest } from './agent'
 import type { Appearance } from './appearance'
 import type { Language, LanguageState } from './i18n'
 import type { SearchSettings, SearchRecord } from './searches'
@@ -31,7 +32,11 @@ export const InvokeChannel = {
   SettingsGetAppearance: 'settings:get-appearance',
   SettingsSetAppearance: 'settings:set-appearance',
   SettingsGetLlmKey: 'settings:get-llm-key',
-  SettingsSetLlmKey: 'settings:set-llm-key'
+  SettingsSetLlmKey: 'settings:set-llm-key',
+  AgentSend: 'agent:send',
+  AgentStop: 'agent:stop',
+  AgentReset: 'agent:reset',
+  AgentAnswer: 'agent:answer'
 } as const
 
 /** Events main pushes to the renderer. */
@@ -41,7 +46,11 @@ export const EventChannel = {
   /** The person chose Settings in the app menu. */
   MenuOpenSettings: 'menu:open-settings',
   /** The person chose View > Toggle Sidebar. */
-  MenuToggleSidebar: 'menu:toggle-sidebar'
+  MenuToggleSidebar: 'menu:toggle-sidebar',
+  /** The assistant started or finished a tool call. */
+  AgentActivity: 'agent:activity',
+  /** The assistant asks the person to allow an action. Answer with AgentAnswer. */
+  AgentConfirm: 'agent:confirm'
 } as const
 
 export type InvokeChannel = (typeof InvokeChannel)[keyof typeof InvokeChannel]
@@ -101,6 +110,17 @@ export interface InvokeContract {
     args: [id: string, filters: SearchSettings]
     result: void
   }
+  /**
+   * Sends a message to the assistant. Resolves with its reply once it's done,
+   * which can take many tool calls. Tool calls arrive as AgentActivity events.
+   */
+  [InvokeChannel.AgentSend]: { args: [message: string]; result: string }
+  /** Stops the assistant's current reply, if one is running. */
+  [InvokeChannel.AgentStop]: { args: []; result: void }
+  /** Stops the assistant and forgets the conversation. */
+  [InvokeChannel.AgentReset]: { args: []; result: void }
+  /** Answers an AgentConfirm event. */
+  [InvokeChannel.AgentAnswer]: { args: [requestId: string, allowed: boolean]; result: void }
 }
 
 /** Payload of each event. */
@@ -109,6 +129,8 @@ export interface EventContract {
   [EventChannel.SearchPostsFound]: PostsFound
   [EventChannel.MenuOpenSettings]: void
   [EventChannel.MenuToggleSidebar]: void
+  [EventChannel.AgentActivity]: AgentActivity
+  [EventChannel.AgentConfirm]: AgentConfirmRequest
 }
 
 export type InvokeArgs<C extends InvokeChannel> = InvokeContract[C]['args']

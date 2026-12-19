@@ -72,6 +72,19 @@ stops sending once that window closes. The crawl itself keeps going until it's s
 | `SettingsGetLlmKey` | None | `LlmKeyState` | Reports whether an LLM API key is saved. |
 | `SettingsSetLlmKey` | `string \| null` | `LlmKeyState` | Saves the key, encrypted, or removes it when you pass null. |
 
+### Assistant
+
+| Channel | Arguments | Result | Behavior |
+| --- | --- | --- | --- |
+| `AgentSend` | `message` | `string` | Sends a message to the assistant and resolves with its reply, after every tool call it makes. Rejects when a reply is already running, when the model request fails, or when the reply is stopped. |
+| `AgentStop` | None | `void` | Stops the reply in progress. Open questions count as no. |
+| `AgentReset` | None | `void` | Stops the assistant and forgets the conversation. |
+| `AgentAnswer` | `requestId`, `allowed` | `void` | Answers an `AgentConfirm` event. Anything but `true` counts as no. |
+
+While a reply runs, main sends two events to the window that sent the message:
+`AgentActivity` when a tool call starts and when it ends, and `AgentConfirm` when the assistant
+wants to like a post. The like waits until the renderer answers with `AgentAnswer`.
+
 ## Validation and errors
 
 Treat every argument from the renderer as untrusted. TypeScript types don't exist at runtime,
@@ -82,6 +95,7 @@ so each handler checks its arguments before it uses them:
   guards in `src/shared/`.
 - Search names must be 1 to `MAX_SEARCH_NAME_LENGTH` characters after trimming.
 - LLM API keys must be 1 to `MAX_LLM_KEY_LENGTH` characters after trimming.
+- Assistant messages must be 1 to `MAX_AGENT_MESSAGE_LENGTH` characters after trimming.
 
 A handler reports a problem by throwing. Electron then rejects the renderer's promise with an
 error whose message includes the thrown message. Messages that people can see, such as
@@ -96,6 +110,9 @@ programming mistakes stay in English.
 - **The LLM API key never leaves main.** `SettingsGetLlmKey` and `SettingsSetLlmKey` return
   only whether a key is saved. The classifier reads the key directly from
   [`../settings`](../settings/llmKey.ts).
+- **The assistant keeps one conversation in memory.** It holds the model's messages, with tool
+  calls and their results, so a follow-up can refer to earlier posts. A failed or stopped reply
+  leaves its message out. Quitting the app forgets the conversation.
 - **Deleting a search stops its crawl first.** Both calls run before the crawl's next step, so
   the crawl can't save posts for a search that no longer exists.
 

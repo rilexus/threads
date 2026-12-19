@@ -24,7 +24,9 @@ import {
   updateSearchSettings,
   type PostRow
 } from '../db'
-import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from '../crawler'
+import { MAX_AGENT_MESSAGE_LENGTH } from '../../shared/agent'
+import { answerAssistant, askAssistant, resetAssistant, stopAssistant } from '../ai'
+import { crawlThreadsInChrome, getAgentPage, openThreadsInChrome, stopSearch } from '../crawler'
 import {
   getAppearance,
   getLanguageState,
@@ -128,6 +130,30 @@ export function registerIpcHandlers(): void {
       throw new TypeError(`API key must be 1 to ${MAX_LLM_KEY_LENGTH} characters long`)
     }
     return setLlmKey(trimmed)
+  })
+
+  handle(InvokeChannel.AgentSend, (event, message) => {
+    const text = typeof message === 'string' ? message.trim() : ''
+    if (!text || text.length > MAX_AGENT_MESSAGE_LENGTH) {
+      throw new TypeError(`Message must be 1 to ${MAX_AGENT_MESSAGE_LENGTH} characters long`)
+    }
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!window) throw new Error('The window is gone')
+    return askAssistant(text, {
+      getPage: getAgentPage,
+      onActivity: (activity) => send(window, EventChannel.AgentActivity, activity),
+      onConfirm: (request) => send(window, EventChannel.AgentConfirm, request)
+    })
+  })
+
+  handle(InvokeChannel.AgentStop, () => stopAssistant())
+
+  handle(InvokeChannel.AgentReset, () => resetAssistant())
+
+  handle(InvokeChannel.AgentAnswer, (_event, requestId, allowed) => {
+    if (typeof requestId !== 'string') throw new TypeError('Request ID must be a string')
+    // Anything but an explicit true is a no.
+    answerAssistant(requestId, allowed === true)
   })
 
   handle(InvokeChannel.SearchesCreate, (_event, name) => {
