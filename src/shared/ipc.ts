@@ -12,6 +12,7 @@ import type {
   AgentActivity,
   AgentConfirmRequest,
   AgentPostsFound,
+  AutoReplySettings,
   Conversation,
   ConversationSummary
 } from './agent'
@@ -39,6 +40,8 @@ export const InvokeChannel = {
   SettingsSetAppearance: 'settings:set-appearance',
   SettingsGetLlmKey: 'settings:get-llm-key',
   SettingsSetLlmKey: 'settings:set-llm-key',
+  SettingsGetAutoReply: 'settings:get-auto-reply',
+  SettingsSetAutoReply: 'settings:set-auto-reply',
   AgentSend: 'agent:send',
   AgentStop: 'agent:stop',
   AgentReset: 'agent:reset',
@@ -116,6 +119,9 @@ export interface InvokeContract {
   [InvokeChannel.SettingsGetLlmKey]: { args: []; result: LlmKeyState }
   /** Saves the key, encrypted. Pass null to remove it. */
   [InvokeChannel.SettingsSetLlmKey]: { args: [key: string | null]; result: LlmKeyState }
+  [InvokeChannel.SettingsGetAutoReply]: { args: []; result: AutoReplySettings }
+  /** Saves whether the assistant replies to every post it finds, and the reply. */
+  [InvokeChannel.SettingsSetAutoReply]: { args: [settings: AutoReplySettings]; result: void }
   /** Stops the search's crawl, if one is running, and deletes it with its posts. */
   [InvokeChannel.SearchesDelete]: { args: [searchId: string]; result: void }
   [InvokeChannel.SearchesListPosts]: { args: [searchId: string]; result: SearchResult[] }

@@ -25,7 +25,7 @@ import {
   type PostRow,
   listConversations
 } from '../db'
-import { isConversationId, MAX_AGENT_MESSAGE_LENGTH } from '../../shared/agent'
+import { isAutoReplySettings, isConversationId, MAX_AGENT_MESSAGE_LENGTH } from '../../shared/agent'
 import {
   answerAssistant,
   askAssistant,
@@ -37,6 +37,8 @@ import {
 import { crawlThreadsInChrome, getAgentPage, openThreadsInChrome, stopSearch } from '../crawler'
 import {
   getAppearance,
+  getAutoReply,
+  setAutoReply,
   getLanguageState,
   getLlmKeyState,
   setAppearance,
@@ -130,6 +132,13 @@ export function registerIpcHandlers(): void {
   })
 
   handle(InvokeChannel.SettingsGetLlmKey, () => getLlmKeyState())
+
+  handle(InvokeChannel.SettingsGetAutoReply, () => getAutoReply())
+
+  handle(InvokeChannel.SettingsSetAutoReply, (_event, settings) => {
+    if (!isAutoReplySettings(settings)) throw new TypeError('Invalid auto-reply settings')
+    setAutoReply({ enabled: settings.enabled, text: settings.text })
+  })
 
   handle(InvokeChannel.SettingsSetLlmKey, (_event, key) => {
     if (key === null) return setLlmKey(null)

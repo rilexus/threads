@@ -138,6 +138,18 @@ export const de: Messages = {
       message: 'Die Unterhaltung wird gelöscht. Das lässt sich nicht rückgängig machen.',
     },
   },
+  autoReply: {
+    title: 'Automatische Antwort',
+    show: 'Automatische Antwort einblenden',
+    hide: 'Automatische Antwort ausblenden',
+    resize: 'Größe der automatischen Antwort ändern',
+    enable: 'Auf jeden Beitrag antworten, den der Assistent findet',
+    enableHint: 'Antworten werden ohne Nachfrage gepostet. Beiträge, auf die du aus der App schon geantwortet hast, werden übersprungen.',
+    needsText: 'Schreib unten eine Antwort, um das einzuschalten.',
+    text: 'Antworttext',
+    placeholder: 'Zum Beispiel: Danke fürs Teilen!',
+    count: (length: number, max: number) => `${length} von ${max} Zeichen`,
+  },
   assistant: {
     title: 'Assistent',
     newConversation: 'Neue Unterhaltung',
@@ -162,6 +174,7 @@ export const de: Messages = {
       findMatching: (query: string) => `Beiträge über „${query}“ finden, die zu deiner Beschreibung passen`,
       like: 'Einen Beitrag liken',
       reply: 'Auf einen Beitrag antworten',
+      autoReply: 'Automatisch auf einen Beitrag antworten',
       other: (name: string) => `${name} ausführen`,
     },
     status: {

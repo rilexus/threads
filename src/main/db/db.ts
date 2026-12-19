@@ -21,7 +21,7 @@ function getDatabase(): Database.Database {
 // Bump this when the schema changes, and add a step to `migrate` that brings
 // the previous version up to it. Databases older than version 7 are dropped
 // and created again.
-const SCHEMA_VERSION = 9
+const SCHEMA_VERSION = 10
 
 /** Brings the schema up to SCHEMA_VERSION. Runs in a transaction. */
 function migrate(database: Database.Database): void {
@@ -46,6 +46,17 @@ function migrate(database: Database.Database): void {
       items TEXT NOT NULL DEFAULT '[]',
       created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
       updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    );
+  `)
+  // Version 10 remembers the posts the assistant replied to, so it never
+  // replies to one twice.
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS replied_posts (
+      url TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      -- 'auto' for auto replies, 'approved' for replies the person approved.
+      source TEXT NOT NULL,
+      replied_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
     );
   `)
 
@@ -436,6 +447,18 @@ export function saveConversation(conversation: {
  */
 export function deleteConversation(id: string): boolean {
   return getDatabase().prepare('DELETE FROM conversations WHERE id = ?').run(id).changes > 0
+}
+
+/** Whether the assistant replied to the post at `url` before. */
+export function hasRepliedTo(url: string): boolean {
+  return getDatabase().prepare('SELECT 1 FROM replied_posts WHERE url = ?').get(url) !== undefined
+}
+
+/** Remembers that the assistant replied to the post at `url`. */
+export function recordReply(url: string, text: string, source: 'auto' | 'approved'): void {
+  getDatabase()
+    .prepare('INSERT OR IGNORE INTO replied_posts (url, text, source) VALUES (?, ?, ?)')
+    .run(url, text, source)
 }
 
 /** Closes the database. The next call to `savePosts` opens it again. */

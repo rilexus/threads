@@ -261,6 +261,8 @@ function activityLabel(t: Messages, tool: string, input: Record<string, unknown>
       return t.assistant.activity.like;
     case "threads_reply_to_post":
       return t.assistant.activity.reply;
+    case "auto_reply":
+      return t.assistant.activity.autoReply;
     default:
       return t.assistant.activity.other(tool);
   }

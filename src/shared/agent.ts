@@ -5,6 +5,29 @@ import type { SearchResult } from './search'
 /** The longest message main accepts from the renderer. */
 export const MAX_AGENT_MESSAGE_LENGTH = 4_000
 
+/** The longest reply Threads accepts, in characters. */
+export const MAX_REPLY_LENGTH = 500
+
+/** Whether the assistant replies to every post it finds, and with what. */
+export interface AutoReplySettings {
+  /** Only takes effect with a reply text. */
+  enabled: boolean
+  /** The reply to post, at most MAX_REPLY_LENGTH characters. */
+  text: string
+}
+
+/** Whether `value` is valid auto-reply settings. */
+export function isAutoReplySettings(value: unknown): value is AutoReplySettings {
+  const settings = value as Partial<AutoReplySettings> | null
+  return (
+    typeof settings === 'object' &&
+    settings !== null &&
+    typeof settings.enabled === 'boolean' &&
+    typeof settings.text === 'string' &&
+    settings.text.length <= MAX_REPLY_LENGTH
+  )
+}
+
 /** Where a tool call stands. */
 export type AgentActivityStatus =
   | 'running'

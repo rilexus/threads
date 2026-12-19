@@ -280,3 +280,38 @@ test('keeps the window in place when the conversation grows long', async ({ elec
   expect(page.scrollHeight).toBe(page.clientHeight)
   await expect(window.getByRole('button', { name: en.appBar.assistant })).toBeInViewport()
 })
+
+test('turns auto reply on with a reply text and remembers both', async ({ window }) => {
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  const panel = window.getByRole('complementary', { name: en.autoReply.title })
+  const checkbox = panel.getByRole('checkbox', { name: en.autoReply.enable })
+  const text = panel.getByRole('textbox', { name: en.autoReply.text })
+
+  // There's nothing to reply with yet, so it can't be turned on.
+  await expect(checkbox).toBeDisabled()
+  await expect(checkbox).not.toBeChecked()
+  await expect(panel).toContainText(en.autoReply.needsText)
+
+  await text.fill('Thanks for sharing!')
+  await expect(panel).toContainText(en.autoReply.count(19, 500))
+  await expect(checkbox).toBeEnabled()
+  await checkbox.check()
+  await expect(panel).toContainText(en.autoReply.enableHint)
+
+  // Both are saved in main, so they come back after a reload.
+  await window.reload()
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  await expect(checkbox).toBeChecked()
+  await expect(text).toHaveValue('Thanks for sharing!')
+
+  // Without text, it's off, even though it was on.
+  await text.fill('')
+  await expect(checkbox).not.toBeChecked()
+  await expect(checkbox).toBeDisabled()
+
+  // The panel collapses to its toggle, and the setting stays.
+  await panel.getByRole('button', { name: en.autoReply.hide }).click()
+  await expect(text).toBeHidden()
+  await panel.getByRole('button', { name: en.autoReply.show }).click()
+  await expect(text).toHaveValue('')
+})

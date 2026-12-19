@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_REPLY_LENGTH } from '../../shared/agent'
 import {
   isWithinTimeRange,
   SearchFilter,
@@ -37,8 +38,6 @@ const SEND_BUTTON_TIMEOUT = 5_000
 // How long to wait for the reply box to empty after sending. Threads takes up
 // to about 15 seconds to show a reply and clear the box.
 const REPLY_POST_TIMEOUT = 45_000
-// The longest post Threads accepts, in characters.
-export const MAX_REPLY_LENGTH = 500
 
 // Post text comes from strangers, so every flow that returns it says so.
 const UNTRUSTED =

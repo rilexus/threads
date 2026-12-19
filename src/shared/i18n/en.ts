@@ -135,6 +135,18 @@ export const en = {
       message: "The conversation will be deleted. You can't undo this.",
     },
   },
+  autoReply: {
+    title: 'Auto reply',
+    show: 'Show auto reply',
+    hide: 'Hide auto reply',
+    resize: 'Resize auto reply',
+    enable: 'Reply to every post the assistant finds',
+    enableHint: "Replies are posted without asking. Posts you've already replied to from the app are skipped.",
+    needsText: 'Write a reply below to turn this on.',
+    text: 'Reply text',
+    placeholder: 'For example: Thanks for sharing this!',
+    count: (length: number, max: number) => `${length} of ${max} characters`,
+  },
   assistant: {
     title: 'Assistant',
     newConversation: 'New conversation',
@@ -159,6 +171,7 @@ export const en = {
       findMatching: (query: string) => `Find posts about “${query}” that match your description`,
       like: 'Like a post',
       reply: 'Reply to a post',
+      autoReply: 'Auto-reply to a post',
       other: (name: string) => `Run ${name}`,
     },
     status: {

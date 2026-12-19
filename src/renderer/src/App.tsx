@@ -19,6 +19,8 @@ import { useI18n } from "./i18n";
 import { useStoredBoolean } from "./hooks/useStoredBoolean";
 import { useSidebarMenuToggle } from "./hooks/useSidebarMenuToggle";
 import { useAssistant } from "./hooks/useAssistant";
+import { useAutoReply } from "./hooks/useAutoReply";
+import { AutoReplyPanel } from "./components/AutoReplyPanel";
 import type { ConversationSummary } from "../../shared/agent";
 
 // The app bar above the section that shows.
@@ -106,6 +108,8 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useStoredBoolean("sidebarCollapsed", false);
   const [filterBarCollapsed, setFilterBarCollapsed] = useStoredBoolean("filterBarCollapsed", false);
+  const [autoReplyCollapsed, setAutoReplyCollapsed] = useStoredBoolean("autoReplyPanelCollapsed", false);
+  const [autoReply, setAutoReply] = useAutoReply();
   // The section the app bar shows.
   const [section, setSection] = useState<AppSection>("searches");
   // Whether the settings page shows instead of the section.
@@ -434,6 +438,12 @@ export function App() {
             <Center>
               <Assistant assistant={assistant} />
             </Center>
+            <AutoReplyPanel
+              settings={autoReply}
+              onChange={setAutoReply}
+              collapsed={autoReplyCollapsed}
+              onToggle={() => setAutoReplyCollapsed(!autoReplyCollapsed)}
+            />
           </>
         ) : (
           <>
