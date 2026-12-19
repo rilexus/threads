@@ -8,6 +8,12 @@ const posts = (count: number): string =>
  * messages must match.
  */
 export const en = {
+  appBar: {
+    label: 'Sections',
+    searches: 'Searches',
+    assistant: 'Assistant',
+    settings: 'Settings',
+  },
   sidebar: {
     title: 'Searches',
     newSearch: 'New search',
@@ -17,8 +23,6 @@ export const en = {
     show: 'Show sidebar',
     hide: 'Hide sidebar',
     resize: 'Resize sidebar',
-    settings: 'Settings',
-    assistant: 'Assistant',
   },
   settings: {
     title: 'Settings',

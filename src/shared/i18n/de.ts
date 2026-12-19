@@ -6,6 +6,12 @@ const posts = (count: number): string =>
 
 /** The German messages. Addresses the reader informally, with "du". */
 export const de: Messages = {
+  appBar: {
+    label: 'Bereiche',
+    searches: 'Suchen',
+    assistant: 'Assistent',
+    settings: 'Einstellungen',
+  },
   sidebar: {
     title: 'Suchen',
     newSearch: 'Neue Suche',
@@ -15,8 +21,6 @@ export const de: Messages = {
     show: 'Seitenleiste einblenden',
     hide: 'Seitenleiste ausblenden',
     resize: 'Größe der Seitenleiste ändern',
-    settings: 'Einstellungen',
-    assistant: 'Assistent',
   },
   settings: {
     title: 'Einstellungen',

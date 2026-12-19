@@ -27,11 +27,40 @@ test('adds a search and keeps it after a reload', async ({ window }) => {
 })
 
 test('opens and closes settings', async ({ window }) => {
-  await window.getByRole('button', { name: en.sidebar.settings }).click()
+  const settings = window.getByRole('button', { name: en.appBar.settings })
+  await settings.click()
   await expect(window.getByRole('heading', { name: en.settings.general })).toBeVisible()
+  await expect(settings).toHaveAttribute('aria-pressed', 'true')
 
   await window.getByRole('button', { name: en.settings.done }).click()
   await expect(window.getByRole('button', { name: en.sidebar.newSearch })).toBeVisible()
+  // Focus goes back to the button that opened settings.
+  await expect(settings).toBeFocused()
+
+  // The Settings button also closes them.
+  await settings.click()
+  await settings.click()
+  await expect(window.getByRole('heading', { name: en.settings.general })).toBeHidden()
+  await expect(settings).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('switches sections from the app bar', async ({ window }) => {
+  const sections = window.getByRole('navigation', { name: en.appBar.label })
+  const searchesTab = sections.getByRole('button', { name: en.appBar.searches })
+  const assistantTab = sections.getByRole('button', { name: en.appBar.assistant })
+  await expect(searchesTab).toHaveAttribute('aria-current', 'page')
+
+  await assistantTab.click()
+  await expect(assistantTab).toHaveAttribute('aria-current', 'page')
+  await expect(searchesTab).not.toHaveAttribute('aria-current', 'page')
+  await expect(window.getByRole('navigation', { name: en.sidebar.title })).toBeHidden()
+
+  // From settings, a tab leaves settings and shows its section.
+  await window.getByRole('button', { name: en.appBar.settings }).click()
+  await expect(assistantTab).not.toHaveAttribute('aria-current', 'page')
+  await searchesTab.click()
+  await expect(window.getByRole('heading', { name: en.settings.general })).toBeHidden()
+  await expect(window.getByRole('navigation', { name: en.sidebar.title })).toBeVisible()
 })
 
 test('runs the main process with test data', async ({ electronApp }) => {

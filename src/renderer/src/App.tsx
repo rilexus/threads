@@ -6,13 +6,8 @@ import { FilterBar } from "./components/FilterBar";
 import { SearchDialog } from "./components/SearchDialog";
 import { SearchResults } from "./components/SearchResults";
 import { Assistant } from "./components/Assistant";
-import {
-  Sidebar,
-  SidebarAssistantButton,
-  SidebarFooter,
-  SidebarItem,
-  SidebarSettingsButton,
-} from "./components/Sidebar";
+import { AppBar, type AppSection } from "./components/AppBar";
+import { Sidebar, SidebarItem } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import type { SearchSettings } from "../../shared/searches";
 import { fromRecord, insertAt, mergePosts, type Search } from "./search";
@@ -25,9 +20,17 @@ import { useStoredBoolean } from "./hooks/useStoredBoolean";
 import { useSidebarMenuToggle } from "./hooks/useSidebarMenuToggle";
 import { useAssistant } from "./hooks/useAssistant";
 
+// The app bar above the section that shows.
+const Shell = styled.div`
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+`;
+
 const Layout = styled.div`
   display: flex;
-  height: 100%;
+  flex: 1;
+  min-height: 0;
 `;
 
 // The middle column: the top bar above the scrolling content.
@@ -94,16 +97,21 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useStoredBoolean("sidebarCollapsed", false);
   const [filterBarCollapsed, setFilterBarCollapsed] = useStoredBoolean("filterBarCollapsed", false);
-  // Whether the settings page shows instead of the selected search's posts.
+  // The section the app bar shows.
+  const [section, setSection] = useState<AppSection>("searches");
+  // Whether the settings page shows instead of the section.
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Whether the assistant shows instead of the selected search's posts.
-  const [assistantOpen, setAssistantOpen] = useState(false);
   const assistant = useAssistant(
     (error) => t.assistant.failed(ipcErrorMessage(error)),
     t.assistant.stopped,
   );
-  // While settings show, the menu toggles the settings sidebar instead.
-  useSidebarMenuToggle(sidebarCollapsed, setSidebarCollapsed, !settingsOpen);
+  // While settings show, the menu toggles the settings sidebar instead. The
+  // assistant has no sidebar.
+  useSidebarMenuToggle(
+    sidebarCollapsed,
+    setSidebarCollapsed,
+    !settingsOpen && section === "searches",
+  );
   // The search the person asked to delete, until they confirm or cancel.
   const [searchToDelete, setSearchToDelete] = useState<Search | null>(null);
   // Searches deleted this session, so a crawl that ends because its search was
@@ -132,8 +140,8 @@ export function App() {
 
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
-  // The sidebar is hidden while settings show. When it comes back, return
-  // focus to its Settings button, so keyboard users keep their place.
+  // When settings close, return focus to the app bar's Settings button, so
+  // keyboard users keep their place.
   const settingsButtonRef = useRef<HTMLButtonElement>(null);
   const settingsWasOpen = useRef(false);
   useEffect(() => {
@@ -141,11 +149,16 @@ export function App() {
     settingsWasOpen.current = settingsOpen;
   }, [settingsOpen]);
 
+  /** Shows a section, leaving the settings page if it shows. */
+  function selectSection(next: AppSection) {
+    setSection(next);
+    setSettingsOpen(false);
+  }
+
   /** Shows a search's posts, leaving the settings page if it shows. */
   function selectSearch(id: string) {
     setSelectedId(id);
-    setSettingsOpen(false);
-    setAssistantOpen(false);
+    selectSection("searches");
   }
 
   // Event: main reports window focus changes. The cleanup stops listening.
@@ -376,57 +389,56 @@ export function App() {
   }
 
   return (
-    <Layout>
-      {settingsOpen ? (
-        <SettingsPage onClose={closeSettings} dimmed={!focused} />
-      ) : (
-        <>
-          <Sidebar
-            title={t.sidebar.title}
-            dimmed={!focused}
-            onAdd={() => setSearchDialogOpen(true)}
-            addLabel={t.sidebar.newSearch}
-            footer={
-              <SidebarFooter>
-                <SidebarAssistantButton
-                  selected={assistantOpen}
-                  onClick={() => setAssistantOpen(true)}
-                >
-                  {t.sidebar.assistant}
-                </SidebarAssistantButton>
-                <SidebarSettingsButton ref={settingsButtonRef} onClick={() => setSettingsOpen(true)}>
-                  {t.sidebar.settings}
-                </SidebarSettingsButton>
-              </SidebarFooter>
-            }
-            collapsed={sidebarCollapsed}
-            onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-            showLabel={t.sidebar.show}
-            hideLabel={t.sidebar.hide}
-            resizeLabel={t.sidebar.resize}
-          >
-            {searches.map((search) => (
-              <SidebarItem
-                key={search.id}
-                selected={!assistantOpen && search.id === selectedId}
-                onSelect={() => selectSearch(search.id)}
-                onPlay={() => playSearch(search)}
-                playLabel={t.sidebar.play(search.filters.query.trim() || search.name)}
-                playDisabled={browserBusy}
-                running={runningTask === search.id}
-                onStop={() => stopSearch(search)}
-                stopLabel={t.sidebar.stop(search.filters.query.trim() || search.name)}
-                onDelete={() => setSearchToDelete(search)}
-                deleteLabel={t.sidebar.delete(search.name)}
-              >
-                {search.name}
-              </SidebarItem>
-            ))}
-          </Sidebar>
+    <Shell>
+      <AppBar
+        section={settingsOpen ? null : section}
+        onSelect={selectSection}
+        settingsOpen={settingsOpen}
+        onToggleSettings={() => setSettingsOpen(!settingsOpen)}
+        settingsRef={settingsButtonRef}
+        dimmed={!focused}
+      />
+      <Layout>
+        {settingsOpen ? (
+          <SettingsPage onClose={closeSettings} dimmed={!focused} />
+        ) : section === "assistant" ? (
           <Center>
-            {assistantOpen ? (
-              <Assistant assistant={assistant} />
-            ) : (
+            <Assistant assistant={assistant} />
+          </Center>
+        ) : (
+          <>
+            <Sidebar
+              title={t.sidebar.title}
+              // The app bar's Searches tab names the column.
+              titleHidden
+              dimmed={!focused}
+              onAdd={() => setSearchDialogOpen(true)}
+              addLabel={t.sidebar.newSearch}
+              collapsed={sidebarCollapsed}
+              onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
+              showLabel={t.sidebar.show}
+              hideLabel={t.sidebar.hide}
+              resizeLabel={t.sidebar.resize}
+            >
+              {searches.map((search) => (
+                <SidebarItem
+                  key={search.id}
+                  selected={search.id === selectedId}
+                  onSelect={() => selectSearch(search.id)}
+                  onPlay={() => playSearch(search)}
+                  playLabel={t.sidebar.play(search.filters.query.trim() || search.name)}
+                  playDisabled={browserBusy}
+                  running={runningTask === search.id}
+                  onStop={() => stopSearch(search)}
+                  stopLabel={t.sidebar.stop(search.filters.query.trim() || search.name)}
+                  onDelete={() => setSearchToDelete(search)}
+                  deleteLabel={t.sidebar.delete(search.name)}
+                >
+                  {search.name}
+                </SidebarItem>
+              ))}
+            </Sidebar>
+            <Center>
               <Main>
                 <Status role="status" aria-live="polite">
                   {(browserState.status === "done" ||
@@ -455,9 +467,7 @@ export function App() {
                   }
                 />
               </Main>
-            )}
-          </Center>
-          {!assistantOpen && (
+            </Center>
             <FilterBar
               collapsed={filterBarCollapsed}
               onToggle={() => setFilterBarCollapsed(!filterBarCollapsed)}
@@ -467,26 +477,26 @@ export function App() {
                 if (selectedSearch) setSearchSettings(selectedSearch.id, filters);
               }}
             />
-          )}
-        </>
-      )}
-      <ConfirmDialog
-        open={searchToDelete !== null}
-        title={searchToDelete ? t.deleteDialog.title(searchToDelete.name) : ""}
-        message={t.deleteDialog.message}
-        cancelLabel={t.deleteDialog.cancel}
-        confirmLabel={t.deleteDialog.confirm}
-        destructive
-        onConfirm={() => {
-          if (searchToDelete) void deleteSearch(searchToDelete);
-        }}
-        onClose={() => setSearchToDelete(null)}
-      />
-      <SearchDialog
-        open={searchDialogOpen}
-        onClose={() => setSearchDialogOpen(false)}
-        onSubmit={addSearch}
-      />
-    </Layout>
+          </>
+        )}
+        <ConfirmDialog
+          open={searchToDelete !== null}
+          title={searchToDelete ? t.deleteDialog.title(searchToDelete.name) : ""}
+          message={t.deleteDialog.message}
+          cancelLabel={t.deleteDialog.cancel}
+          confirmLabel={t.deleteDialog.confirm}
+          destructive
+          onConfirm={() => {
+            if (searchToDelete) void deleteSearch(searchToDelete);
+          }}
+          onClose={() => setSearchToDelete(null)}
+        />
+        <SearchDialog
+          open={searchDialogOpen}
+          onClose={() => setSearchDialogOpen(false)}
+          onSubmit={addSearch}
+        />
+      </Layout>
+    </Shell>
   );
 }

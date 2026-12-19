@@ -11,6 +11,12 @@ const posts = (count: number): string =>
 
 /** The Russian messages. Addresses the reader formally, with "вы". */
 export const ru: Messages = {
+  appBar: {
+    label: 'Разделы',
+    searches: 'Поиски',
+    assistant: 'Ассистент',
+    settings: 'Настройки',
+  },
   sidebar: {
     title: 'Поиски',
     newSearch: 'Новый поиск',
@@ -20,8 +26,6 @@ export const ru: Messages = {
     show: 'Показать боковую панель',
     hide: 'Скрыть боковую панель',
     resize: 'Изменить ширину боковой панели',
-    settings: 'Настройки',
-    assistant: 'Ассистент',
   },
   settings: {
     title: 'Настройки',

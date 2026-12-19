@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode, type Ref } from "react";
+import { useId, useState, type ReactNode } from "react";
 import styled, { css } from "styled-components";
 import { useStoredNumber } from "../hooks/useStoredNumber";
 import { PanelToggle } from "./PanelToggle";
@@ -60,6 +60,7 @@ const Title = styled.h1<{ $dimmed: boolean }>`
 
 const AddButton = styled.button`
   display: grid;
+  margin-left: auto;
   place-items: center;
   width: 28px;
   height: 28px;
@@ -278,103 +279,6 @@ export function SidebarItem({
   );
 }
 
-const FooterButton = styled.button<{ $selected?: boolean }>`
-  display: flex;
-  align-items: center;
-  gap: ${({ theme }) => theme.space(2)};
-  width: 100%;
-  min-height: 28px;
-  padding: ${({ theme }) => `${theme.space(1)} ${theme.space(2)}`};
-  border: none;
-  border-radius: 6px;
-  background: ${({ theme, $selected }) => ($selected ? theme.colors.accent : "transparent")};
-  color: ${({ theme, $selected }) => ($selected ? theme.colors.onAccent : theme.colors.text)};
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-
-  &:hover {
-    background: ${({ theme, $selected }) => ($selected ? theme.colors.accent : theme.colors.border)};
-  }
-
-  &:focus-visible {
-    outline: 2px solid ${({ theme }) => theme.colors.accent};
-    outline-offset: 1px;
-  }
-`;
-
-function GearIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-      <path
-        d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
-}
-
-interface SidebarSettingsButtonProps {
-  ref?: Ref<HTMLButtonElement>;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-/** Opens the settings page. Goes in the sidebar's footer. */
-export function SidebarSettingsButton({ ref, onClick, children }: SidebarSettingsButtonProps) {
-  return (
-    <FooterButton ref={ref} type="button" onClick={onClick}>
-      <GearIcon />
-      {children}
-    </FooterButton>
-  );
-}
-
-function ChatIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-      <path
-        d="M3 3.5h10a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H7l-3 2.5v-2.5H3a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-interface SidebarAssistantButtonProps {
-  selected: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}
-
-/** Shows the assistant in place of a search's posts. Goes in the sidebar's footer. */
-export function SidebarAssistantButton({ selected, onClick, children }: SidebarAssistantButtonProps) {
-  return (
-    <FooterButton
-      type="button"
-      onClick={onClick}
-      $selected={selected}
-      aria-current={selected ? "page" : undefined}
-    >
-      <ChatIcon />
-      {children}
-    </FooterButton>
-  );
-}
-
-/** Stacks the buttons in the sidebar's footer. */
-export const SidebarFooter = styled.div`
-  display: flex;
-  flex-direction: column;
-  gap: ${({ theme }) => theme.space(1)};
-`;
-
 function PlusIcon() {
   return (
     <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
@@ -391,10 +295,13 @@ interface SidebarProps {
   onAdd?: () => void;
   /** Describes what the plus button adds, for screen readers and the tooltip. */
   addLabel?: string;
+  /**
+   * Hides the title, when something else on screen already names the
+   * column. Screen readers still use it to name the navigation.
+   */
+  titleHidden?: boolean;
   /** Navigation items for the app's top-level sections. */
   children?: ReactNode;
-  /** Controls below the navigation, such as settings. */
-  footer?: ReactNode;
   collapsed: boolean;
   onToggle: () => void;
   /** What the toggle does in each state, for screen readers and the tooltip. */
@@ -413,8 +320,8 @@ export function Sidebar({
   dimmed = false,
   onAdd,
   addLabel,
+  titleHidden = false,
   children,
-  footer,
   collapsed,
   onToggle,
   showLabel,
@@ -448,7 +355,7 @@ export function Sidebar({
           />
           {!collapsed && (
             <>
-              <Title $dimmed={dimmed}>{title}</Title>
+              {!titleHidden && <Title $dimmed={dimmed}>{title}</Title>}
               {onAdd && (
                 <AddButton type="button" onClick={onAdd} aria-label={addLabel} title={addLabel}>
                   <PlusIcon />
@@ -460,7 +367,6 @@ export function Sidebar({
         {!collapsed && (
           <>
             <Nav aria-label={title}>{children}</Nav>
-            {footer}
           </>
         )}
       </Aside>

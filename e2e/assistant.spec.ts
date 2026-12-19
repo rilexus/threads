@@ -17,14 +17,13 @@ async function sendEvent(app: ElectronApplication, channel: string, payload: unk
   )
 }
 
-test('opens the assistant from the sidebar and goes back to a search', async ({ window }) => {
-  const assistantButton = window.getByRole('button', { name: en.sidebar.assistant })
-  await assistantButton.click()
+test('opens the assistant from the app bar', async ({ window }) => {
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
 
   await expect(window.getByRole('heading', { name: en.assistant.title })).toBeVisible()
-  await expect(assistantButton).toHaveAttribute('aria-current', 'page')
   await expect(window.getByText(en.assistant.intro)).toBeVisible()
-  // The filters belong to a search, so they hide.
+  // The searches and their filters belong to the Searches section.
+  await expect(window.getByRole('navigation', { name: en.sidebar.title })).toBeHidden()
   await expect(window.getByRole('button', { name: en.filterBar.hide })).toBeHidden()
 
   const input = window.getByRole('textbox', { name: en.assistant.inputLabel })
@@ -35,17 +34,14 @@ test('opens the assistant from the sidebar and goes back to a search', async ({ 
   await input.fill('find posts')
   await expect(send).toBeEnabled()
 
-  // Selecting a search shows its posts again.
-  await window.getByRole('button', { name: en.sidebar.newSearch }).click()
-  const dialog = window.getByRole('dialog', { name: en.searchDialog.title })
-  await dialog.getByLabel(en.searchDialog.nameLabel).fill('electron')
-  await dialog.getByRole('button', { name: en.searchDialog.add }).click()
-  await expect(window.getByRole('heading', { name: en.assistant.title })).toBeHidden()
-  await expect(assistantButton).not.toHaveAttribute('aria-current', 'page')
+  // The conversation, and what you typed, stay while you visit another section.
+  await window.getByRole('button', { name: en.appBar.searches }).click()
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  await expect(window.getByRole('heading', { name: en.assistant.title })).toBeVisible()
 })
 
 test('shows tool calls and asks before liking a post', async ({ electronApp, window }) => {
-  await window.getByRole('button', { name: en.sidebar.assistant }).click()
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
   const log = window.getByRole('log', { name: en.assistant.conversationLabel })
 
   const activity: AgentActivity = {
@@ -101,7 +97,7 @@ test('shows tool calls and asks before liking a post', async ({ electronApp, win
 })
 
 test('shows posts under the tool call as soon as they arrive', async ({ electronApp, window }) => {
-  await window.getByRole('button', { name: en.sidebar.assistant }).click()
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
   const log = window.getByRole('log', { name: en.assistant.conversationLabel })
   const post = (n: number): SearchResult => ({
     id: `https://www.threads.com/@author${n}/post/${n}`,

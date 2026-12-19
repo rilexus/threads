@@ -31,6 +31,12 @@ function createWindow(): void {
       vibrancy: 'sidebar' as const,
       visualEffectState: 'followWindow' as const
     }),
+    // On macOS the renderer's app bar takes the title bar's place, with the
+    // traffic lights centered in its 48 px height. See AppBar.tsx.
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hiddenInset' as const,
+      trafficLightPosition: { x: 18, y: 18 }
+    }),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
