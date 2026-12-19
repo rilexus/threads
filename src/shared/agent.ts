@@ -26,15 +26,20 @@ export interface AgentActivity {
   error?: string
 }
 
-/** The assistant asks the person before it likes a post. */
+/** What the assistant asks permission for. */
+export type AgentConfirmAction = 'like' | 'reply'
+
+/** The assistant asks the person before it likes or replies to a post. */
 export interface AgentConfirmRequest {
   /** Pass it back with the answer. */
   requestId: string
-  action: 'like'
+  action: AgentConfirmAction
   /** The post's address. */
   url: string
   /** The post's text, when the assistant read it earlier, or null. */
   text: string | null
+  /** The reply the assistant wants to post, when `action` is `reply`. */
+  reply?: string
 }
 
 /** Posts a tool call found, sent as soon as they're found. */
@@ -73,8 +78,11 @@ export type ConversationItem =
       kind: 'confirm'
       /** The request ID of the question. */
       id: string
+      action: AgentConfirmAction
       url: string
       text: string | null
+      /** The reply the assistant wants to post, when `action` is `reply`. */
+      reply?: string
       /** The person's answer, or null while the question is open. */
       allowed: boolean | null
     }

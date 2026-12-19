@@ -158,6 +158,7 @@ export const en = {
       collect: (query: string) => `Collect posts about “${query}”`,
       findMatching: (query: string) => `Find posts about “${query}” that match your description`,
       like: 'Like a post',
+      reply: 'Reply to a post',
       other: (name: string) => `Run ${name}`,
     },
     status: {
@@ -174,6 +175,13 @@ export const en = {
     allowed: 'You allowed the like.',
     declined: 'You chose not to like it.',
     openPost: 'Open post',
+    confirmReplyTitle: 'Post this reply?',
+    yourReply: 'Your reply',
+    replyingTo: 'Replying to',
+    postReply: 'Post reply',
+    dontPost: "Don't post",
+    replyAllowed: 'You allowed the reply.',
+    replyDeclined: 'You chose not to post it.',
   },
   // Messages from the main process.
   errors: {

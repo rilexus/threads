@@ -99,13 +99,13 @@ export function useAssistant(describeError: (error: unknown) => string): Assista
     [],
   );
 
-  // Event: the assistant asks before it likes a post.
+  // Event: the assistant asks before it likes or replies to a post.
   useEffect(
     () =>
-      window.api.on(EventChannel.AgentConfirm, ({ requestId, url, text }) =>
+      window.api.on(EventChannel.AgentConfirm, ({ requestId, action, url, text, reply }) =>
         setItems((current) => [
           ...current,
-          { kind: "confirm", id: requestId, url, text, allowed: null },
+          { kind: "confirm", id: requestId, action, url, text, reply, allowed: null },
         ]),
       ),
     [],

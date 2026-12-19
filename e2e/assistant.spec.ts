@@ -104,6 +104,40 @@ test('shows tool calls and asks before liking a post', async ({ electronApp, win
   await expect(log.getByRole('group')).toHaveCount(0)
 })
 
+test('asks before posting a reply and shows the reply', async ({ electronApp, window }) => {
+  await window.getByRole('button', { name: en.appBar.assistant }).click()
+  const log = window.getByRole('log', { name: en.assistant.conversationLabel })
+
+  const request: AgentConfirmRequest = {
+    requestId: 'request-1',
+    action: 'reply',
+    url: 'https://www.threads.com/@someone/post/abc',
+    text: 'Looking for a therapist in Berlin',
+    reply: 'Try the directory at the Berlin chamber of psychotherapists.'
+  }
+  await sendEvent(electronApp, EventChannel.AgentConfirm, request)
+  const card = log.getByRole('group', { name: en.assistant.confirmReplyTitle })
+  await expect(card).toContainText(en.assistant.yourReply)
+  await expect(card).toContainText(request.reply!)
+  await expect(card).toContainText(en.assistant.replyingTo)
+  await expect(card).toContainText(request.text!)
+  await expect(card.getByRole('link', { name: en.assistant.openPost })).toHaveAttribute('href', request.url)
+  // The assistant waits for the answer, so the Post reply button takes focus.
+  await expect(card.getByRole('button', { name: en.assistant.postReply })).toBeFocused()
+  await card.getByRole('button', { name: en.assistant.dontPost }).click()
+  await expect(card).toContainText(en.assistant.replyDeclined)
+  await expect(card.getByRole('button')).toHaveCount(0)
+
+  // A reply call shows as its own activity row.
+  await sendEvent(electronApp, EventChannel.AgentActivity, {
+    id: 'call-1',
+    tool: 'threads_reply_to_post',
+    input: { url: request.url, text: request.reply },
+    status: 'declined'
+  } satisfies AgentActivity)
+  await expect(log).toContainText(en.assistant.activity.reply)
+})
+
 test('shows posts under the tool call as soon as they arrive', async ({ electronApp, window }) => {
   await window.getByRole('button', { name: en.appBar.assistant }).click()
   const log = window.getByRole('log', { name: en.assistant.conversationLabel })

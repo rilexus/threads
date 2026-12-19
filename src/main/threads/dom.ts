@@ -299,6 +299,104 @@ export async function findLikeButton(page: Page, url: string): Promise<LikeButto
 }
 
 /**
+ * Runs `expression` in the tab and returns the element it evaluates to, as an
+ * `objectId` for `page.click()` and `page.type()`, or null when it evaluates
+ * to anything else.
+ */
+async function findElement(page: Page, expression: string): Promise<string | null> {
+  // Not by value: an element comes back as an object ID.
+  const { result, exceptionDetails } = await page.send('Runtime.evaluate', { expression })
+  if (exceptionDetails) {
+    throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text)
+  }
+  return result.type === 'object' && result.subtype === 'node' && result.objectId ? result.objectId : null
+}
+
+/**
+ * Finds the reply button of the post that `url` links to.
+ *
+ * @returns The button's `objectId`, or null when the post isn't on the page or
+ *   has no reply button Threads shows in English.
+ */
+export function findReplyButton(page: Page, url: string): Promise<string | null> {
+  return findElement(
+    page,
+    `(() => {
+      ${PAGE_HELPERS}
+      const post = postByUrl(${JSON.stringify(url)});
+      return post ? iconButton(post, ${JSON.stringify([REPLY_TITLE])}) : null;
+    })()`
+  )
+}
+
+// Clicking Reply opens the post's own page, with a reply box under the post:
+// a rich-text field whose placeholder says "Reply to <author>...". Matching
+// the author keeps the flow from typing into another box, such as the one
+// for a new thread. The placeholder is in English, like the icon titles.
+const REPLY_PLACEHOLDER_PREFIX = 'Reply to '
+// The reply box's send button is an arrow icon titled "Reply", the same title
+// as the post's own reply icon. Searching outward from the box finds the send
+// button first, since the post's icon is outside the box's area.
+
+/** The author's username in a post's address, such as `someone` in `/@someone/post/abc`. */
+export function postAuthor(url: string): string | null {
+  return /^\/@([^/]+)\/post\//.exec(new URL(url).pathname)?.[1] ?? null
+}
+
+/** An expression that evaluates to the reply box for `author`'s post, or null. */
+function replyFieldExpression(author: string): string {
+  return `(() => {
+    const prefix = ${JSON.stringify(`${REPLY_PLACEHOLDER_PREFIX}${author}`)};
+    return [...document.querySelectorAll('[role="textbox"][contenteditable="true"]')]
+      .find((field) => (field.getAttribute('aria-placeholder') ?? '').startsWith(prefix)) ?? null;
+  })()`
+}
+
+/** Finds the reply box for the post that `url` links to, or null while it isn't on the page. */
+export function findReplyField(page: Page, url: string): Promise<string | null> {
+  const author = postAuthor(url)
+  return author ? findElement(page, replyFieldExpression(author)) : Promise.resolve(null)
+}
+
+/**
+ * The text in the reply box for the post that `url` links to, or null when
+ * the box isn't on the page. It empties once Threads accepts the reply.
+ */
+export async function replyFieldText(page: Page, url: string): Promise<string | null> {
+  const author = postAuthor(url)
+  if (!author) return null
+  return evaluate<string | null>(page, `(() => {
+    const field = ${replyFieldExpression(author)};
+    return field ? field.innerText.trim() : null;
+  })()`)
+}
+
+/**
+ * Finds the send button next to the reply box for the post that `url` links
+ * to: the closest button around the box with an icon titled "Reply". Null
+ * when there's none, or it's disabled.
+ */
+export function findSendButton(page: Page, url: string): Promise<string | null> {
+  const author = postAuthor(url)
+  if (!author) return Promise.resolve(null)
+  return findElement(
+    page,
+    `(() => {
+      ${PAGE_HELPERS}
+      const field = ${replyFieldExpression(author)};
+      if (!field) return null;
+      for (let area = field.parentElement; area && area !== document.body; area = area.parentElement) {
+        const button = iconButton(area, ${JSON.stringify([REPLY_TITLE])});
+        if (button) {
+          return button.disabled || button.getAttribute('aria-disabled') === 'true' ? null : button;
+        }
+      }
+      return null;
+    })()`
+  )
+}
+
+/**
  * A count as Threads shows it, such as "", "7", "1,234", "1.2K", or "3M", as a
  * number. Threads shows no number for zero. Null when there's no such button
  * or the text isn't a count.

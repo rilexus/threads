@@ -161,6 +161,7 @@ export const de: Messages = {
       collect: (query: string) => `Beiträge über „${query}“ sammeln`,
       findMatching: (query: string) => `Beiträge über „${query}“ finden, die zu deiner Beschreibung passen`,
       like: 'Einen Beitrag liken',
+      reply: 'Auf einen Beitrag antworten',
       other: (name: string) => `${name} ausführen`,
     },
     status: {
@@ -177,6 +178,13 @@ export const de: Messages = {
     allowed: 'Du hast das Liken erlaubt.',
     declined: 'Du hast dich gegen das Liken entschieden.',
     openPost: 'Beitrag öffnen',
+    confirmReplyTitle: 'Diese Antwort posten?',
+    yourReply: 'Deine Antwort',
+    replyingTo: 'Antwort auf',
+    postReply: 'Antwort posten',
+    dontPost: 'Nicht posten',
+    replyAllowed: 'Du hast die Antwort erlaubt.',
+    replyDeclined: 'Du hast entschieden, sie nicht zu posten.',
   },
   errors: {
     chromeNotFound:

@@ -5,12 +5,17 @@ import {
   TimeRange,
   type SearchResult
 } from '../../shared/search'
-import { defineFlow, pauseAfterScroll, scrollLikeAPerson, type Flow } from '../browser'
+import { defineFlow, pauseAfterScroll, scrollLikeAPerson, type Flow, type Page } from '../browser'
 import {
   findLikeButton,
+  findSendButton,
+  findReplyButton,
+  findReplyField,
   isThreadsUrl,
   navigate,
+  postAuthor,
   readResults,
+  replyFieldText,
   searchUrl,
   waitForPost,
   waitForResults
@@ -25,6 +30,15 @@ export interface PostsReport {
 const PAGE_TIMEOUT = 30_000
 // How long to wait for a clicked like button to turn into "Unlike".
 const LIKE_TIMEOUT = 3_000
+// How long to wait for the reply box to appear.
+const REPLY_BOX_TIMEOUT = 15_000
+// How long to look for the send button before pressing Enter instead.
+const SEND_BUTTON_TIMEOUT = 5_000
+// How long to wait for the reply box to empty after sending. Threads takes up
+// to about 15 seconds to show a reply and clear the box.
+const REPLY_POST_TIMEOUT = 45_000
+// The longest post Threads accepts, in characters.
+export const MAX_REPLY_LENGTH = 500
 
 // Post text comes from strangers, so every flow that returns it says so.
 const UNTRUSTED =
@@ -152,6 +166,112 @@ export const likePost = defineFlow({
   }
 })
 
+/**
+ * Calls `lookup` every 250 ms until it returns something other than null. A
+ * lookup that throws, as it can while the page navigates, counts as null.
+ *
+ * @throws Once `timeout` passes, or when the flow is stopped.
+ */
+async function waitForValue<T>(
+  lookup: () => Promise<T | null>,
+  timeout: number,
+  what: string,
+  sleep: (ms: number) => Promise<void>
+): Promise<T> {
+  const deadline = Date.now() + timeout
+  while (true) {
+    const value = await lookup().catch(() => null)
+    if (value !== null) return value
+    if (Date.now() >= deadline) throw new Error(`Timed out after ${timeout / 1000} s waiting for ${what}.`)
+    await sleep(250)
+  }
+}
+
+/** Presses and releases Enter in the focused element. */
+async function pressEnter(page: Page): Promise<void> {
+  const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }
+  await page.send('Input.dispatchKeyEvent', { type: 'keyDown', text: '\r', ...key })
+  await page.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key })
+}
+
+/** Replies to a post, opening its page first when it isn't on the current one. */
+export const replyToPost = defineFlow({
+  name: 'threads_reply_to_post',
+  description:
+    "Replies to a Threads post from the signed-in user's account, with the given text. Opens the " +
+    "post's page when the post isn't on the current page. Only reply when the user asked you to " +
+    'reply to the post or to posts that meet a description. Returns replied once the reply shows, ' +
+    "or sent_unconfirmed when it was sent but didn't show in time: then never send it again, " +
+    'and tell the user to check the post.',
+  input: z.object({
+    url: postUrl,
+    text: z
+      .string()
+      .trim()
+      .min(1)
+      .max(MAX_REPLY_LENGTH)
+      .describe(`The reply, as plain text, at most ${MAX_REPLY_LENGTH} characters.`)
+  }),
+  run: async (page, input, { step, sleep, signal }): Promise<{ status: 'replied' | 'sent_unconfirmed' }> => {
+    if (!postAuthor(input.url)) throw new Error("The address doesn't name the post's author.")
+
+    // Clicking Reply opens the post's own page, with the reply box under the
+    // post. When the post isn't on this page, open its page directly.
+    if (!(await findReplyField(page, input.url))) {
+      const replyButton = await findReplyButton(page, input.url)
+      if (replyButton) {
+        // Pause first, like a person would.
+        await sleep(300 + Math.random() * 500)
+        await step('click Reply', () => page.click(replyButton))
+      } else {
+        await step('open the post', () => navigate(page, input.url))
+        await step('wait for the post', () =>
+          waitForPost(page, input.url, { timeout: PAGE_TIMEOUT, signal })
+        )
+      }
+    }
+    const field = await step('wait for the reply box', () =>
+      waitForValue(() => findReplyField(page, input.url), REPLY_BOX_TIMEOUT, 'the reply box', sleep)
+    ).catch((error: unknown) => {
+      if (signal?.aborted) throw error
+      throw new Error(
+        'The reply box didn\'t appear. Replying works only when Threads shows its interface in English.',
+        { cause: error }
+      )
+    })
+
+    await step('type the reply', () => page.type(field, input.text, { replace: true }))
+    await sleep(500 + Math.random() * 700)
+    // Send with the button next to the box, or with Enter, which sends too.
+    const sendButton = await waitForValue(
+      () => findSendButton(page, input.url),
+      SEND_BUTTON_TIMEOUT,
+      'the send button',
+      sleep
+    ).catch(() => null)
+    if (sendButton) {
+      await step('click send', () => page.click(sendButton))
+    } else {
+      await step('press Enter to send', () => pressEnter(page))
+    }
+
+    // The reply box empties once the reply shows on the page. The reply was
+    // sent either way, so don't fail: a failure could lead to sending it again.
+    const shown = await step('wait for the reply to show', async () => {
+      const deadline = Date.now() + REPLY_POST_TIMEOUT
+      while (Date.now() < deadline) {
+        // Empty, or gone with the box. A check that throws while the page
+        // updates counts as still waiting.
+        const text = await replyFieldText(page, input.url).catch(() => undefined)
+        if (text === '' || text === null) return true
+        await sleep(500)
+      }
+      return false
+    })
+    return { status: shown ? 'replied' : 'sent_unconfirmed' }
+  }
+})
+
 /** Searches and scrolls until it has read `count` posts, or runs out of new ones. */
 export const collectPosts = defineFlow({
   name: 'threads_collect_posts',
@@ -204,5 +324,6 @@ export const agentFlows: Flow<any, any>[] = [
   readPosts,
   scrollPosts,
   collectPosts,
-  likePost
+  likePost,
+  replyToPost
 ]

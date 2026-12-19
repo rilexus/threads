@@ -93,8 +93,8 @@ While a reply runs, main sends these events to the window that sent the message:
 - `AgentActivity` when a tool call starts and when it ends.
 - `AgentPostsFound` with posts a tool call found, as soon as it finds them. Each post comes
   once per call.
-- `AgentConfirm` when the assistant wants to like a post. The like waits until the renderer
-  answers with `AgentAnswer`.
+- `AgentConfirm` when the assistant wants to like or reply to a post. The action waits until
+  the renderer answers with `AgentAnswer`. A reply's request carries the exact text to post.
 
 ## Validation and errors
 

@@ -172,6 +172,7 @@ export const ru: Messages = {
       collect: (query: string) => `Сбор постов о «${query}»`,
       findMatching: (query: string) => `Поиск постов о «${query}», подходящих под ваше описание`,
       like: 'Лайк посту',
+      reply: 'Ответ на пост',
       other: (name: string) => `Запуск ${name}`,
     },
     status: {
@@ -188,6 +189,13 @@ export const ru: Messages = {
     allowed: 'Вы разрешили лайк.',
     declined: 'Вы решили не ставить лайк.',
     openPost: 'Открыть пост',
+    confirmReplyTitle: 'Опубликовать этот ответ?',
+    yourReply: 'Ваш ответ',
+    replyingTo: 'В ответ на',
+    postReply: 'Опубликовать ответ',
+    dontPost: 'Не публиковать',
+    replyAllowed: 'Вы разрешили ответ.',
+    replyDeclined: 'Вы решили не публиковать его.',
   },
   errors: {
     chromeNotFound:

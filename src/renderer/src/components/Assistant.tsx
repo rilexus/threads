@@ -156,6 +156,24 @@ const Quote = styled.p`
   overflow-wrap: anywhere;
 `;
 
+// The reply the assistant wants to post: what the person approves, so it
+// stands out from the post it answers.
+const ReplyText = styled.blockquote`
+  margin: 0;
+  padding: ${({ theme }) => `${theme.space(2)} ${theme.space(3)}`};
+  border-radius: 8px;
+  background: ${({ theme }) => theme.colors.surface};
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+`;
+
+const Label = styled.p`
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: ${({ theme }) => theme.colors.textSecondary};
+`;
+
 const Secondary = styled.p`
   margin: 0;
   font-size: 13px;
@@ -241,6 +259,8 @@ function activityLabel(t: Messages, tool: string, input: Record<string, unknown>
       return t.assistant.activity.findMatching(query);
     case "threads_like_post":
       return t.assistant.activity.like;
+    case "threads_reply_to_post":
+      return t.assistant.activity.reply;
     default:
       return t.assistant.activity.other(tool);
   }
@@ -286,38 +306,62 @@ interface ConfirmCardProps {
   onAnswer: (allowed: boolean) => void;
 }
 
-/** Asks the person to allow a like, inside the conversation. */
+/** Asks the person to allow a like or a reply, inside the conversation. */
 function ConfirmCard({ item, onAnswer }: ConfirmCardProps) {
   const { t } = useI18n();
   const titleId = useId();
-  const likeRef = useRef<HTMLButtonElement>(null);
+  const allowRef = useRef<HTMLButtonElement>(null);
   const open = item.allowed === null;
+  const isReply = item.action === "reply";
 
   // The assistant waits for this answer, so take the person straight to it.
   useEffect(() => {
-    if (open) likeRef.current?.focus();
+    if (open) allowRef.current?.focus();
   }, [open]);
 
-  return (
-    <Card role="group" aria-labelledby={titleId}>
-      <CardTitle id={titleId}>{t.assistant.confirmTitle}</CardTitle>
+  const post = (
+    <>
       {item.text ? <Quote>{item.text}</Quote> : <Secondary>{t.assistant.confirmNoText}</Secondary>}
       {isThreadsUrl(item.url) && (
         <Link href={item.url} target="_blank" rel="noreferrer">
           {t.assistant.openPost}
         </Link>
       )}
+    </>
+  );
+
+  return (
+    <Card role="group" aria-labelledby={titleId}>
+      <CardTitle id={titleId}>{isReply ? t.assistant.confirmReplyTitle : t.assistant.confirmTitle}</CardTitle>
+      {isReply ? (
+        <>
+          <Label>{t.assistant.yourReply}</Label>
+          <ReplyText>{item.reply}</ReplyText>
+          <Label>{t.assistant.replyingTo}</Label>
+          {post}
+        </>
+      ) : (
+        post
+      )}
       {open ? (
         <Actions>
           <Button type="button" onClick={() => onAnswer(false)}>
-            {t.assistant.dontLike}
+            {isReply ? t.assistant.dontPost : t.assistant.dontLike}
           </Button>
-          <Button ref={likeRef} type="button" $primary onClick={() => onAnswer(true)}>
-            {t.assistant.like}
+          <Button ref={allowRef} type="button" $primary onClick={() => onAnswer(true)}>
+            {isReply ? t.assistant.postReply : t.assistant.like}
           </Button>
         </Actions>
       ) : (
-        <Secondary>{item.allowed ? t.assistant.allowed : t.assistant.declined}</Secondary>
+        <Secondary>
+          {isReply
+            ? item.allowed
+              ? t.assistant.replyAllowed
+              : t.assistant.replyDeclined
+            : item.allowed
+              ? t.assistant.allowed
+              : t.assistant.declined}
+        </Secondary>
       )}
     </Card>
   );
