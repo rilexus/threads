@@ -190,15 +190,13 @@ The app's Chrome keeps running after you quit the app.
 src/
 ├── main/
 │   ├── index.ts        # App and window setup
-│   ├── ipc.ts          # Request handlers
-│   ├── chrome.ts       # Chrome connection and the Threads crawl
-│   ├── chrome-launcher.ts  # Starts Chrome with the app's profile
-│   ├── scroll.ts       # Varied, person-like scrolling
-│   ├── db.ts           # SQLite database: searches, posts, and settings
-│   ├── language.ts     # The language setting and main-process messages
-│   ├── appearance.ts   # The appearance setting, applied through nativeTheme
-│   ├── menu.ts         # The menu bar, with Settings in the app menu
-│   └── lib/            # CDP client, browser and page automation, workflow tools
+│   ├── ipc/            # Request handlers
+│   ├── menu/           # The menu bar, with Settings in the app menu
+│   ├── db/             # SQLite database: searches, posts, and settings
+│   ├── settings/       # Appearance, language and main-process messages, and the LLM API key
+│   ├── ai/             # The LLM agent and post classification
+│   ├── browser/        # Chrome: launcher, CDP client, page automation, person-like scrolling
+│   └── crawler/        # The Threads crawl
 ├── preload/
 │   └── index.ts        # window.api: invoke() and on()
 ├── renderer/src/
@@ -247,7 +245,7 @@ All interface text lives in `src/shared/i18n/`. To add a message:
 1. Add the German translation to `de.ts` and the Russian one to `ru.ts`. The type check fails if
    either is missing.
 1. In the renderer, read it with `const { t } = useI18n()`. In the main process, use `t()` from
-   `src/main/language/language.ts`.
+   `src/main/settings/language.ts`.
 
 For a count, use `plural()` from `src/shared/i18n/plural.ts`. Russian needs the `one`, `few`, and
 `many` forms.
@@ -255,6 +253,6 @@ For a count, use `plural()` from `src/shared/i18n/plural.ts`. Russian needs the 
 ## Known issues
 
 - `markitdown-ts` depends on `xlsx`, which has two high-severity advisories with no fix available.
-  The app uses `markitdown-ts` only through `Page.toMarkdown()` in `src/main/lib/page.js`.
+  The app uses `markitdown-ts` only through `Page.toMarkdown()` in `src/main/browser/page.js`.
 - `better-sqlite3` is built for Electron, so it doesn't load in plain Node.js. Use it from the main
   process only.

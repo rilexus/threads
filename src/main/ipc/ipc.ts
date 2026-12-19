@@ -24,10 +24,16 @@ import {
   updateSearchSettings,
   type PostRow
 } from '../db'
-import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from '../chrome'
-import { getLanguageState, setLanguageSetting, t } from '../language'
-import { getAppearance, setAppearance } from '../appearance'
-import { getLlmKeyState, setLlmKey } from '../llmKey'
+import { crawlThreadsInChrome, openThreadsInChrome, stopSearch } from '../crawler'
+import {
+  getAppearance,
+  getLanguageState,
+  getLlmKeyState,
+  setAppearance,
+  setLanguageSetting,
+  setLlmKey,
+  t
+} from '../settings'
 import { buildAppMenu } from '../menu'
 
 type Handler<C extends InvokeChannel> = (

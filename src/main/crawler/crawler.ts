@@ -6,13 +6,17 @@ import {
   type SearchResult,
   type TimeRange
 } from '../../shared/search'
-import { chromeProfileDir, launchChrome } from '../chrome-launcher'
-import { classifyPosts } from '../classify'
+import { classifyPosts } from '../ai'
+import {
+  Browser,
+  chromeProfileDir,
+  launchChrome,
+  pauseAfterScroll,
+  scrollLikeAPerson,
+  type Page
+} from '../browser'
 import { filterUnsavedPosts, savePosts } from '../db'
-import { t } from '../language'
-import Browser from '../lib/browser.js'
-import type Page from '../lib/page.js'
-import { pauseAfterScroll, scrollLikeAPerson } from '../scroll'
+import { t } from '../settings'
 
 export const THREADS_URL = 'https://www.threads.com'
 

@@ -8,7 +8,7 @@ const DEFAULT_TIMEOUT = 10_000;
  */
 class Page {
   /**
-   * @param {import("./chrome").CDPConnection} connection The browser-level
+   * @param {import("./cdp").CDPConnection} connection The browser-level
    *   CDP connection the tab belongs to.
    * @param {string} targetId The tab's target ID.
    * @param {string} sessionId The session attached to the tab.

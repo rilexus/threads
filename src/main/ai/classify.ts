@@ -1,5 +1,5 @@
 import type { SearchResult } from '../../shared/search'
-import { classifyPost } from '../agents'
+import { classifyPost } from './agents'
 import { getSearch } from '../db'
 
 // How many posts to classify at the same time.

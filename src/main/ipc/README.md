@@ -95,7 +95,7 @@ programming mistakes stay in English.
   app quits, so you can't undo a deletion from an earlier session.
 - **The LLM API key never leaves main.** `SettingsGetLlmKey` and `SettingsSetLlmKey` return
   only whether a key is saved. The classifier reads the key directly from
-  [`../llmKey`](../llmKey/llmKey.ts).
+  [`../settings`](../settings/llmKey.ts).
 - **Deleting a search stops its crawl first.** Both calls run before the crawl's next step, so
   the crawl can't save posts for a search that no longer exists.
 
@@ -105,7 +105,7 @@ programming mistakes stay in English.
    and `InvokeContract`, or add an event to `EventChannel` and `EventContract`.
 1. For a request, call `handle()` inside `registerIpcHandlers()`. Check every argument at
    runtime, and keep the handler short: put the work in the module it belongs to, such as
-   `../db` or `../chrome`.
+   `../db` or `../crawler`.
 1. For an event, call `send(window, EventChannel.YourChannel, payload)` from main.
 1. In the renderer, use `window.api.invoke()` for requests or `window.api.on()` for events.
 

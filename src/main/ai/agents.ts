@@ -5,7 +5,7 @@ import { createDeepSeek } from '@ai-sdk/deepseek'
 import { generateText, Output, type LanguageModel } from 'ai'
 import { app } from 'electron'
 import { z } from 'zod'
-import { getLlmKey } from '../llmKey'
+import { getLlmKey } from '../settings'
 
 /** Settings that define an agent: the model, its instructions, and sampling. */
 export interface AgentConfig {

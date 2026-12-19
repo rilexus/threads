@@ -1,4 +1,4 @@
-import { connectToRunningBrowser } from "./chrome.js";
+import { connectToRunningBrowser } from "./cdp.js";
 import Page from "./page.js";
 
 /**
@@ -28,7 +28,7 @@ class Browser {
   constructor({ browser = "chrome", userDataDir } = {}) {
     this.#browser = browser;
     this.#userDataDir = userDataDir;
-    /** @type {import("./chrome.js").CDPConnection | undefined} */
+    /** @type {import("./cdp.js").CDPConnection | undefined} */
     this.connection = undefined;
   }
 
